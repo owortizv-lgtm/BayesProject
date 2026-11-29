@@ -1,9 +1,9 @@
-source("R01_grafo.R")
+source("01_grafo.R")
 
 # --- Cargar imágenes ---
-horse     <- readPNG("imagenes/horse_binaria.png")
-camera    <- readPNG("imagenes/camera_grises.png")
-astronaut <- readPNG("imagenes/astronaut_rgb.png")
+horse     <- png::readPNG("imagenes/horse_binaria.png")
+camera    <- png::readPNG("imagenes/camera_grises.png")
+astronaut <- png::readPNG("imagenes/astronaut_rgb.png")
 
 # Algunos PNG traen canal extra (gris+alfa o RGBA): verifica y ajusta
 dim(horse); dim(camera); dim(astronaut)

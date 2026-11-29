@@ -1,0 +1,44 @@
+---
+title: "Teoría Caso de Estudio: Restauración Bayesiana de Imágenes"
+author:
+  - "Melissa Chaves Beltrán"
+  - "Owen Deybis Ortiz Velasquez"
+output:
+  pdf_document:
+    latex_engine: pdflatex
+    number_sections: true
+geometry: margin=2.5cm
+fontsize: 11pt
+papersize: a4
+header-includes:
+  - \usepackage[spanish,es-noshorthands]{babel}
+  - \usepackage{amsthm}
+  - \usepackage{enumitem}
+  - \usepackage{booktabs}
+  - \usepackage{float}
+---
+
+```{r setup, include = FALSE}
+# Fuente única: teoria.tex y teoria_respuestas.tex (no se duplica su texto).
+# Se extrae el cuerpo de teoria.tex (entre \begin{document} y \end{document},
+# sin \maketitle) a un archivo temporal y se incluye con \input.
+knitr::opts_chunk$set(echo = FALSE)
+lineas <- readLines("teoria.tex", encoding = "UTF-8")
+ini    <- grep("\\\\begin\\{document\\}", lineas) + 1
+fin    <- grep("\\\\end\\{document\\}", lineas) - 1
+cuerpo <- lineas[ini:fin]
+cuerpo <- cuerpo[!grepl("^\\s*\\\\maketitle", cuerpo)]
+f_cuerpo <- file.path(tempdir(), "teoria_cuerpo.tex")
+writeLines(cuerpo, f_cuerpo, useBytes = TRUE)
+f_resp <- normalizePath("teoria_respuestas.tex")
+```
+
+```{r cuerpo, results = "asis"}
+cat(sprintf("\\input{%s}\n", f_cuerpo))
+```
+
+\section{Respuestas conceptuales}
+
+```{r respuestas, results = "asis"}
+cat(sprintf("\\input{%s}\n", f_resp))
+```

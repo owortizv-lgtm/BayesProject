@@ -6,4 +6,12 @@
 # Referencias externas y temporales (agentes)
 .refs/
 output/*.rds
+output/ckpt/
+
+# Informe: caché de resúmenes y PDF intermedio (el oficial sí se versiona)
+informe/cache_resumenes.rds
+informe/informe.pdf
+informe/*.knit.md
+informe/*.log
+informe/*.aux
 .claude/settings.local.json

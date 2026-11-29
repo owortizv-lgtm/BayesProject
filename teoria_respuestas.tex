@@ -1,0 +1,186 @@
+% =====================================================================
+% teoria_respuestas.tex
+% Respuestas conceptuales del caso (caso.Rmd) que NO están en teoria.tex.
+% Fragmento para \input{} (sin preámbulo). Notación y macros de teoria.tex.
+% Las derivaciones de posteriores y condicionales completas NO se repiten:
+% se citan por sección de teoria.tex.
+% Convención: "% CUALITATIVO" marca razonamiento cualitativo no verificado
+% numéricamente en este proyecto.
+% =====================================================================
+
+%----------------------------------------------------------------------
+\subsection*{Nota común: dependencia exclusiva de los vecinos}
+%----------------------------------------------------------------------
+
+En los tres modelos la previa de $\boldsymbol{X}$ es un campo aleatorio de Markov sobre el grafo de 4 vecinos: su energía (o su forma cuadrática) es una suma de términos asociados a píxeles individuales y a aristas $i \sim j$. Al formar la condicional completa de un píxel, todos los términos que no contienen a $x_i$ (o a $\boldsymbol{x}_i$), incluida la constante de normalización de la previa, son constantes y se absorben en la proporcionalidad; solo sobreviven los términos de las aristas que contienen a $i$ y el factor de verosimilitud del propio píxel, pues el modelo de observación es independiente entre píxeles. Esta es la propiedad de Markov local del grafo, equivalente a la factorización por cliques del teorema de Hammersley--Clifford (Besag, 1974). Las derivaciones explícitas están en \texttt{teoria.tex}: sección \emph{Imagen binaria}, condicional completa de $X_i$ (párrafo ``Dependencia de la condicional''); sección \emph{Escala de grises}, condicional completa de $X_i$; y sección \emph{Imagen RGB}, condicional completa de $\boldsymbol{X}_i$.
+
+Una consecuencia práctica es que, al colorear la red como un tablero de ajedrez, los píxeles de un mismo color no son vecinos entre sí y son condicionalmente independientes dados los del otro color. Por ello pueden actualizarse simultáneamente sin alterar la distribución estacionaria del muestreador de Gibbs, que es la estrategia de barrido usada en los tres modelos.
+
+%----------------------------------------------------------------------
+\subsection*{Modelo de Ising: la constante $Z(\beta)$ y el algoritmo de intercambio}
+%----------------------------------------------------------------------
+
+\paragraph{Dificultad de $Z(\beta)$.}
+La constante de normalización de la previa de Ising es
+\[
+Z(\beta) = \sum_{\boldsymbol{x} \in \{-1,+1\}^P} \exp\{\beta\, S(\boldsymbol{x})\},
+\qquad S(\boldsymbol{x}) = \sum_{i\sim j} x_i x_j,
+\]
+una suma de $2^P$ términos. Con $P = 16\,384$ se tienen $2^{16\,384} \approx 10^{4\,932}$ configuraciones, de modo que la evaluación directa es imposible. Para la red finita de $128\times 128$ con frontera libre tampoco se dispone de una expresión cerrada utilizable: la solución exacta de Onsager (1944) se refiere al límite de la red infinita.
+% CUALITATIVO (afirmación bibliográfica; no se verificó en el proyecto): no hay forma cerrada práctica para la red finita con frontera libre.
+
+$Z(\beta)$ no depende de $\boldsymbol{x}$, por lo que se cancela en la condicional de cada píxel (nota común anterior). En cambio, sí aparece en la condicional completa de $\beta$ (\texttt{teoria.tex}, sección \emph{Imagen binaria}, condicional completa de $\beta$): el factor $\beta^{a_\beta-1}\exp\{-\beta(b_\beta - S(\boldsymbol{x}))\}$ tiene forma Gamma, pero el divisor $Z(\beta)$ rompe la conjugación. Tampoco permite un paso de Metropolis--Hastings directo, porque en la razón de aceptación
+\[
+\frac{p(\beta^* \mid \boldsymbol{x},\rho,\boldsymbol{y})}{p(\beta \mid \boldsymbol{x},\rho,\boldsymbol{y})}
+= \frac{p(\beta^*)}{p(\beta)}\, \exp\{(\beta^*-\beta) S(\boldsymbol{x})\}\, \frac{Z(\beta)}{Z(\beta^*)}
+\]
+el cociente $Z(\beta)/Z(\beta^*)$ depende de $\beta$ y de $\beta^*$ y no se cancela. Este cociente es una esperanza bajo el propio modelo de Ising,
+\[
+\frac{Z(\beta^*)}{Z(\beta)} = \textsf{E}_{\beta}\big[\exp\{(\beta^*-\beta)\, S(\boldsymbol{X})\}\big],
+\]
+que solo se puede aproximar simulando de $p(\cdot\mid\beta)$. Por esta razón la posterior de $\beta$ es \emph{doblemente intratable} (Murray et al., 2006). Otras alternativas, como el muestreo por trayectorias para estimar $\log Z(\beta)$ (Gelman y Meng, 1998) o la pseudo-verosimilitud (Besag, 1975), no se usan en este trabajo.
+
+\paragraph{Por qué la probabilidad de intercambio no requiere $Z(\beta)$.}
+El algoritmo de intercambio (Møller et al., 2006; Murray et al., 2006) amplía el espacio con una propuesta $\beta^*\sim q(\cdot\mid\beta)$ y una imagen auxiliar $\boldsymbol{x}^* \sim p(\cdot \mid \beta^*)$ simulada \emph{exactamente} del modelo de Ising con parámetro $\beta^*$, sin usar $\boldsymbol{y}$. El movimiento propone intercambiar los papeles de $\beta$ y $\beta^*$. Como $p(\boldsymbol{y}\mid\boldsymbol{x},\rho)$ no depende de $\beta$, se cancela, y la razón de aceptación es
+\begin{align*}
+r &= \frac{p(\beta^*)\, q(\beta \mid \beta^*)}{p(\beta)\, q(\beta^* \mid \beta)}
+\cdot \frac{\exp\{\beta^* S(\boldsymbol{x})\}/Z(\beta^*)}{\exp\{\beta S(\boldsymbol{x})\}/Z(\beta)}
+\cdot \frac{\exp\{\beta S(\boldsymbol{x}^*)\}/Z(\beta)}{\exp\{\beta^* S(\boldsymbol{x}^*)\}/Z(\beta^*)} \\[4pt]
+&= \frac{p(\beta^*)}{p(\beta)} \exp\big[(\beta^*-\beta)\{S(\boldsymbol{x}) - S(\boldsymbol{x}^*)\}\big].
+\end{align*}
+Cada constante aparece una vez en el numerador y otra en el denominador, así que se cancela exactamente. La segunda igualdad usa que la caminata aleatoria $\beta^* = \beta + \varepsilon$, $\varepsilon\sim\textsf{N}(0,\delta^2)$, es simétrica. Rechazar $\beta^*\le 0$ equivale a asignarle $p(\beta^*) = 0$ y no rompe la simetría de la propuesta. Con $\alpha = \min\{1, r\}$ se obtiene exactamente la probabilidad del enunciado, cuyo signo es $S(\boldsymbol{x})-S(\boldsymbol{x}^*)$.
+
+Una interpretación útil es que $\exp\{(\beta-\beta^*)S(\boldsymbol{x}^*)\}$, con $\boldsymbol{x}^*\sim p(\cdot\mid\beta^*)$, es un estimador insesgado de una sola muestra de $Z(\beta)/Z(\beta^*)$. El algoritmo sustituye el cociente intratable por este estimador, y la construcción con la variable auxiliar garantiza que la cadena conserve la posterior exacta como distribución estacionaria, siempre que $\boldsymbol{x}^*$ se simule exactamente de $p(\cdot\mid\beta^*)$.
+
+\paragraph{Por qué $K$ barridos de Gibbs dan solo una aproximación.}
+El muestreo exacto de $p(\cdot\mid\beta^*)$ (por ejemplo, con muestreo perfecto) es muy costoso para $P = 16\,384$ y $\beta^*$ cercano al valor crítico. En la práctica, $\boldsymbol{x}^*$ se obtiene con $K$ barridos de Gibbs por tablero de ajedrez bajo el Ising con parámetro $\beta^*$, iniciados en la imagen actual $\boldsymbol{x}$. Esta variante se conoce como \emph{doble Metropolis--Hastings} (Liang, 2010). La ley de $\boldsymbol{x}^*$ es entonces la de $K$ pasos de un núcleo de Gibbs que parte de $\boldsymbol{x}$, y no $p(\cdot\mid\beta^*)$. Por eso las constantes $Z(\beta)$ y $Z(\beta^*)$ ya no se cancelan exactamente, y la distribución estacionaria de la cadena difiere de la posterior. Como el núcleo de Gibbs es ergódico en un espacio finito, la ley de $\boldsymbol{x}^*$ converge a $p(\cdot\mid\beta^*)$ cuando $K\to\infty$, y la perturbación desaparece en ese límite. Sin embargo, para todo $K$ finito el algoritmo es aproximado. Los resultados generales sobre cadenas con núcleos aproximados acotan el error de la distribución estacionaria en función de la calidad de esa aproximación (Alquier et al., 2016).
+
+La elección del valor inicial de $\boldsymbol{x}^*$ influye en la aproximación:
+\begin{itemize}
+\item \emph{Arranque en caliente desde $\boldsymbol{x}$.} Como $\beta^*$ está cerca de $\beta$ y $\boldsymbol{x}$ es aproximadamente típica bajo la posterior, pocos barridos bastan para que $S(\boldsymbol{x}^*)$ sea razonable y la varianza de la razón de aceptación es moderada. A cambio, $\boldsymbol{x}^*$ hereda la estructura macroscópica de $\boldsymbol{x}$, que está anclada a los datos y no a $p(\cdot\mid\beta^*)$.
+\item \emph{Arranque aleatorio (independiente).} No hereda la estructura de $\boldsymbol{x}$, pero en el régimen ordenado partir de una configuración desordenada exige que se formen y crezcan dominios. Ese proceso de engrosamiento requiere muchos más barridos que los que se usan en la práctica, de modo que la aproximación sería peor para el mismo $K$.
+% CUALITATIVO: comparación entre arranque en caliente y arranque aleatorio; no se corrió la variante con arranque aleatorio.
+\end{itemize}
+
+\emph{Mezcla cerca del valor crítico.} En la red bidimensional infinita, el modelo de Ising presenta una transición de fase en $\beta_c = \tfrac12\log(1+\sqrt{2}) \approx 0.4407$ (Onsager, 1944). Cerca de $\beta_c$, el tiempo de autocorrelación del Gibbs de sitio único crece rápidamente con el tamaño de la red (ralentización crítica). Por encima de $\beta_c$, la medida sin datos es casi de una sola fase y las fronteras macroscópicas entre dominios se desplazan muy despacio. Las medias posteriores de $\beta$ obtenidas (entre 0.49 y 0.53 según el escenario) están ligeramente por encima de $\beta_c$, justo donde $K$ barridos son menos eficaces para olvidar el punto de partida.
+% CUALITATIVO: la extrapolación del comportamiento de la red infinita (beta_c, ralentización crítica) a la red finita 128x128 con frontera libre no se verificó numéricamente.
+
+\emph{Dirección del sesgo.} Un argumento cualitativo indica que, en el régimen ordenado, una $\boldsymbol{x}^*$ iniciada en $\boldsymbol{x}$ conserva durante pocos barridos las fronteras macroscópicas de la imagen. En consecuencia, $S(\boldsymbol{x}^*)$ queda por debajo de su valor de equilibrio $\textsf{E}_{\beta^*}[S(\boldsymbol{X})] = \tfrac{d}{d\beta}\log Z(\beta)\big|_{\beta^*}$, la diferencia $S(\boldsymbol{x})-S(\boldsymbol{x}^*)$ se sobrestima y, para $\beta^*>\beta$, se favorece aceptar valores mayores de $\beta$. Por tanto, el sesgo esperado es una sobrestimación de $\beta$ que disminuye al aumentar $K$.
+% CUALITATIVO: mecanismo de la dirección del sesgo (S(x*) subestimado -> beta sobrestimado). Lo verificado es solo la tendencia monótona de la media de beta con K.
+Esto concuerda con el análisis de sensibilidad declarado ($\rho_0 = 0.10$, una cadena): la media posterior de $\beta$ fue 0.605, 0.547, 0.523, 0.512 y 0.504 para $K = 10, 30, 100, 300$ y $1000$, respectivamente. La disminución es monótona y cada vez menor.
+
+\emph{Justificación de $K$.} Se usó $K = 300$, el menor valor de la grilla que cumplió, frente al siguiente ($K = 1000$), el criterio de estabilidad fijado antes de correr: cambio relativo de la media de $\beta$ menor que 2\%, de cada límite del intervalo de 95\% menor que 3\% y de la tasa de aceptación menor que 0.10. La grilla original ($K = 10, 30, 100$) se amplió a $K = 300$ y $1000$ porque ningún par la cumplía; esta desviación del protocolo se declara en la sección de metodología. La diferencia remanente entre $K = 300$ y $K = 1000$ (aproximadamente 0.007 en la media de $\beta$) supera el error Monte Carlo, por lo que los intervalos de $\beta$ deben interpretarse como condicionales a la aproximación con $K = 300$, y la estimación puntual como una cota superior aproximada del valor que daría el algoritmo exacto.
+% CUALITATIVO: "cota superior" se apoya en la tendencia monótona observada y en el argumento anterior, no en una corrida del algoritmo exacto.
+Al pasar de $K = 100$ a $K = 300$, $\beta$ bajó entre 0.008 y 0.014, $\rho$ cambió alrededor de 0.002 y la proporción de píxeles recuperados prácticamente no cambió. Por ello, las conclusiones sobre la restauración son robustas a $K$.
+
+%----------------------------------------------------------------------
+\subsection*{Escala de grises: importancia de $|\mathbf{Q}|$ para estimar $\tau$ y $\lambda$}
+%----------------------------------------------------------------------
+
+Las condicionales completas de $\tau$ y $\lambda$ (\texttt{teoria.tex}, sección \emph{Escala de grises}, condicionales completas de $\tau$ y de $\lambda$) son el producto de un núcleo Gamma y del factor $|\mathbf{Q}|^{1/2}$, con $\mathbf{Q} = \tau\mathbf{I} + \lambda\mathbf{L}$. Sean $0 = e_1 < e_2 \le \cdots \le e_P$ los valores propios de $\mathbf{L}$. El valor propio nulo es simple porque el grafo de la red es conexo y $\mathbf{L}\boldsymbol{1} = \boldsymbol{0}$. Entonces
+\[
+|\mathbf{Q}| = \prod_{k=1}^{P} (\tau + \lambda e_k),
+\qquad
+\log|\mathbf{Q}| = \sum_{k=1}^{P} \log(\tau + \lambda e_k).
+\]
+
+\paragraph{Papel del determinante.}
+$|\mathbf{Q}|^{1/2}$ es la constante de normalización de la previa GMRF y es el único término de la posterior que premia una mayor precisión: crece con $\tau$ y con $\lambda$. La forma cuadrática $\exp\{-\tfrac{\tau}{2}\sum_i (x_i-\mu)^2 - \tfrac{\lambda}{2}\sum_{i\sim j}(x_i-x_j)^2\}$, en cambio, los penaliza. La información de los datos sobre la suavidad surge del equilibrio entre ambos términos. Cuando $\tau$ es pequeño frente a $\lambda e_k$ para casi todas las frecuencias,
+\[
+\tfrac12\log|\mathbf{Q}| \approx \tfrac12 \log\tau + \tfrac{P-1}{2}\log\lambda + \tfrac12\sum_{k=2}^{P}\log e_k .
+\]
+Así, la condicional de $\lambda$ se comporta aproximadamente como una $\textsf{G}\big(a_\lambda + \tfrac{P-1}{2},\; b_\lambda + \tfrac12\sum_{i\sim j}(x_i-x_j)^2\big)$, como si cada uno de los $P-1$ modos no constantes aportara una observación. Para $\tau$, en cambio, el determinante aporta en esencia solo el modo constante (el término $\tfrac12\log\tau$), por lo que $\tau$, y con él $\mu$, quedan débilmente identificados. Esto concuerda con los intervalos anchos obtenidos para ambos parámetros.
+% CUALITATIVO: la aproximación supone tau << lambda*e_k para casi todo k. Con lambda ~ 30 y e_2 = 2(1-cos(pi/128)) ~ 6e-4 se tiene lambda*e_2 ~ 0.018 frente a tau ~ 0.002: se cumple para la gran mayoría de las frecuencias, pero no con holgura en las más bajas. No se cuantificó el error de la aproximación.
+
+\paragraph{Qué pasaría si se omitiera.}
+Sin $|\mathbf{Q}|^{1/2}$, las condicionales serían $\textsf{G}\big(a_\tau,\, b_\tau + \tfrac12\sum_i(x_i-\mu)^2\big)$ y $\textsf{G}\big(a_\lambda,\, b_\lambda + \tfrac12\sum_{i\sim j}(x_i-x_j)^2\big)$. Su forma ya no crecería con $P$ y su tasa crecería con la rugosidad de $\boldsymbol{x}$, de modo que $\tau$ y $\lambda$ se concentrarían cerca de cero. En la condicional de $X_i$ (sección \emph{Escala de grises}, condicional completa de $X_i$) se tendría entonces $v_i \to \sigma^2$ y $m_i \to y_i$: el campo dejaría de suavizar y la reconstrucción coincidiría prácticamente con la imagen contaminada ($\hat{\boldsymbol{x}} \approx \boldsymbol{y}$). Además, el efecto se retroalimenta: un $\lambda$ menor produce un $\boldsymbol{x}$ más rugoso, que a su vez reduce aún más $\lambda$. La cadena apuntaría así a una distribución distinta de la posterior.
+% CUALITATIVO: comportamiento de la cadena sin log|Q| (deriva de tau, lambda hacia 0 y x_hat ~ y); no se ejecutó esa variante.
+
+\paragraph{Conjugación y cálculo.}
+Como $\log|\mathbf{Q}| = \sum_k \log(\tau+\lambda e_k)$ no se separa en una función de $\tau$ más una de $\lambda$, ni tiene la forma $c\log\tau$ o $c\log\lambda$, rompe la conjugación Gamma y obliga a actualizar $\tau$ y $\lambda$ con Metropolis--Hastings (Rue y Held, 2005). En cada propuesta, $\log|\mathbf{Q}|$ se calcula sin invertir ni formar $\mathbf{Q}^{-1}$, mediante la factorización de Cholesky dispersa $\mathbf{Q} = \mathbf{C}\mathbf{C}'$, con $\log|\mathbf{Q}| = 2\sum_i \log C_{ii}$. Para reutilizar la factorización simbólica (el patrón de ceros de $\mathbf{L}$), se escribe
+\[
+\log|\mathbf{Q}| = P\log\lambda + \log\big|\mathbf{L} + (\tau/\lambda)\,\mathbf{I}\big|.
+\]
+Así, en cada iteración solo se repite la factorización numérica, cuyo costo para una red bidimensional es mucho menor que el $O(P^3)$ de una factorización densa (Rue y Held, 2005).
+
+%----------------------------------------------------------------------
+\subsection*{Imagen RGB: papel del determinante de $\mathbf{Q}$ en la estimación de $\lambda$}
+%----------------------------------------------------------------------
+
+\paragraph{El determinante y el factor $3/2$.}
+Por la propiedad $|\mathbf{A}\otimes\mathbf{B}| = |\mathbf{A}|^3|\mathbf{B}|^P$, se tiene $|\mathbf{Q}|^{1/2} = |\mathbf{I}_P+\lambda\mathbf{L}|^{3/2}|\mathbf{\Omega}|^{P/2}$ (\texttt{teoria.tex}, sección \emph{Imagen RGB}, distribución posterior conjunta). De ahí la condicional completa de $\lambda$ (misma sección, condicional completa de $\lambda$): el único término que depende de $\lambda$ además del núcleo Gamma es $|\mathbf{I}_P+\lambda\mathbf{L}|^{3/2}$. El exponente $3/2$ refleja los tres canales. Si se definen $\boldsymbol{w}_j = \mathbf{\Omega}^{1/2}(\boldsymbol{x}_j-\boldsymbol{\mu})$, las tres componentes de $\boldsymbol{w}$ son, a priori, tres campos independientes con la misma precisión $\mathbf{I}_P+\lambda\mathbf{L}$, y cada uno aporta un factor $|\mathbf{I}_P+\lambda\mathbf{L}|^{1/2}$. Con los valores propios $e_k$ de $\mathbf{L}$,
+\[
+\tfrac32\log|\mathbf{I}_P+\lambda\mathbf{L}| = \tfrac32\sum_{k=1}^{P}\log(1+\lambda e_k),
+\]
+que, igual que en escala de grises, rompe la conjugación de $\lambda$ y obliga a usar Metropolis--Hastings. En cambio, $|\mathbf{\Omega}|^{P/2}$ no depende de $\lambda$ y combina con la previa Wishart, por lo que la condicional de $\mathbf{\Omega}$ es Wishart (misma sección, condicional completa de $\mathbf{\Omega}$). El cálculo usa de nuevo Cholesky disperso sobre una matriz $P\times P$ (no $3P\times 3P$, gracias a la estructura de Kronecker), reutilizando la factorización simbólica de $\mathbf{L}$:
+\[
+\log|\mathbf{I}_P+\lambda\mathbf{L}| = P\log\lambda + \log\big|\mathbf{L} + \lambda^{-1}\mathbf{I}_P\big|.
+\]
+
+\paragraph{La cresta $\lambda\mathbf{\Omega}$ y la identificación de $\lambda$.}
+Como
+\[
+\mathbf{Q} = (\mathbf{I}_P + \lambda\mathbf{L})\otimes\mathbf{\Omega} = \mathbf{I}_P\otimes\mathbf{\Omega} + \mathbf{L}\otimes(\lambda\mathbf{\Omega}),
+\]
+la parte espacial de la previa depende de $\lambda$ y $\mathbf{\Omega}$ solo a través del producto $\lambda\mathbf{\Omega}$. Únicamente el término $\mathbf{I}_P\otimes\mathbf{\Omega}$, que controla la variabilidad de $\boldsymbol{X}$ alrededor de $\boldsymbol{\mu}$ a escalas grandes, separa ambos parámetros. Lo mismo ocurre con el determinante:
+\[
+|\mathbf{Q}|^{1/2} = |\mathbf{\Omega}|^{P/2}\prod_{k=1}^{P}(1+\lambda e_k)^{3/2}.
+\]
+Bajo $(\lambda,\mathbf{\Omega}) \mapsto (c\lambda, \mathbf{\Omega}/c)$, esta expresión se convierte en $|\mathbf{\Omega}|^{P/2}\prod_k (c^{-1}+\lambda e_k)^{3/2}$, que cambia poco cuando $\lambda e_k \gg 1$ para la mayoría de las frecuencias. Así, el determinante de $\mathbf{Q}$ es el término que impide que la condicional de $\lambda$ degenere y el que permite a los datos informar sobre $\lambda$. Sin embargo, la información sobre $\lambda$ por separado proviene sobre todo de las frecuencias bajas ($\lambda e_k \lesssim 1$), que en una sola imagen son escasas. Por ello $\lambda$ queda débilmente identificado y su posterior depende en buena parte de la previa.
+% CUALITATIVO: no se contó el número de frecuencias con lambda*e_k <= 1 ni se cuantificó la información relativa de la previa sobre lambda.
+El resultado es una cresta posterior alargada sobre la cual $\lambda\,\mathrm{diag}(\mathbf{\Omega})$ es casi constante, y que el Gibbs de $\mathbf{\Omega}$, junto con el Metropolis--Hastings de $\lambda$, recorre lentamente. En la corrida piloto se observó exactamente este comportamiento: $\lambda\,\mathrm{diag}(\mathbf{\Omega})$ se mantuvo casi constante mientras $\lambda$ y $\mathbf{\Omega}$ derivaban en direcciones opuestas.
+% CUALITATIVO: observación visual de las trazas del piloto; no se reportan cifras (corrida final del RGB pendiente).
+
+\paragraph{Movimiento de escala a lo largo de la cresta.}
+Por ello, además de los pasos exigidos, se añade un movimiento de Metropolis--Hastings a lo largo de la cresta, con $(\boldsymbol{X},\boldsymbol{\mu},\mathbf{\Sigma})$ fijos:
+\[
+\lambda' = \lambda e^{\varepsilon}, \qquad \mathbf{\Omega}' = e^{-\varepsilon}\mathbf{\Omega}, \qquad \varepsilon\sim\textsf{N}(0,s^2),
+\]
+que conserva $\lambda'\mathbf{\Omega}' = \lambda\mathbf{\Omega}$. La transformación actúa sobre $\lambda$ y sobre las 6 entradas libres de la matriz simétrica $\mathbf{\Omega}$, con jacobiano $e^{\varepsilon}\cdot(e^{-\varepsilon})^{6} = e^{-5\varepsilon}$. Como el movimiento inverso corresponde a $-\varepsilon$, que tiene la misma densidad, la probabilidad de aceptación es
+\[
+\alpha = \min\left\{1,\; \frac{p(\lambda', \mathbf{\Omega}' \mid \boldsymbol{x},\boldsymbol{\mu},\mathbf{\Sigma},\boldsymbol{y})}{p(\lambda, \mathbf{\Omega} \mid \boldsymbol{x},\boldsymbol{\mu},\mathbf{\Sigma},\boldsymbol{y})}\, e^{-5\varepsilon}\right\},
+\]
+donde la densidad conjunta de $(\lambda,\mathbf{\Omega})$ es el producto de los factores de la posterior conjunta (\texttt{teoria.tex}, sección \emph{Imagen RGB}) que dependen de $\lambda$ o de $\mathbf{\Omega}$. Este movimiento de grupo (Liu y Sabatti, 2000) es reversible respecto a la posterior conjunta. Por tanto, la cadena compuesta conserva la posterior exacta como distribución estacionaria y solo cambia la velocidad de mezcla; a diferencia del intercambio aproximado del modelo de Ising, no introduce ninguna aproximación.
+
+% =====================================================================
+% Referencias sugeridas (APA 7) -- para que latex-reporter las pase a la
+% bibliografía. Todas las citas del texto están aquí.
+%
+% Alquier, P., Friel, N., Everitt, R., & Boland, A. (2016). Noisy Monte
+%   Carlo: Convergence of Markov chains with approximate transition kernels.
+%   Statistics and Computing, 26(1-2), 29-47.
+%   https://doi.org/10.1007/s11222-014-9521-x
+% Besag, J. (1974). Spatial interaction and the statistical analysis of
+%   lattice systems. Journal of the Royal Statistical Society: Series B
+%   (Methodological), 36(2), 192-236.
+%   https://doi.org/10.1111/j.2517-6161.1974.tb00999.x
+% Besag, J. (1975). Statistical analysis of non-lattice data. Journal of
+%   the Royal Statistical Society: Series D (The Statistician), 24(3),
+%   179-195. https://doi.org/10.2307/2987782
+% Gelman, A., & Meng, X.-L. (1998). Simulating normalizing constants: From
+%   importance sampling to bridge sampling to path sampling. Statistical
+%   Science, 13(2), 163-185. https://doi.org/10.1214/ss/1028905934
+% Liang, F. (2010). A double Metropolis-Hastings sampler for spatial models
+%   with intractable normalizing constants. Journal of Statistical
+%   Computation and Simulation, 80(9), 1007-1022.
+%   https://doi.org/10.1080/00949650902882162
+% Liu, J. S., & Sabatti, C. (2000). Generalised Gibbs sampler and
+%   multigrid Monte Carlo for Bayesian computation. Biometrika, 87(2),
+%   353-369. https://doi.org/10.1093/biomet/87.2.353
+% Møller, J., Pettitt, A. N., Reeves, R., & Berthelsen, K. K. (2006). An
+%   efficient Markov chain Monte Carlo method for distributions with
+%   intractable normalising constants. Biometrika, 93(2), 451-458.
+%   https://doi.org/10.1093/biomet/93.2.451
+% Murray, I., Ghahramani, Z., & MacKay, D. J. C. (2006). MCMC for
+%   doubly-intractable distributions. En Proceedings of the 22nd Conference
+%   on Uncertainty in Artificial Intelligence (UAI 2006) (pp. 359-366).
+%   AUAI Press.
+% Onsager, L. (1944). Crystal statistics. I. A two-dimensional model with
+%   an order-disorder transition. Physical Review, 65(3-4), 117-149.
+%   https://doi.org/10.1103/PhysRev.65.117
+% Rue, H., & Held, L. (2005). Gaussian Markov random fields: Theory and
+%   applications. Chapman & Hall/CRC. https://doi.org/10.1201/9780203492024
+%
+% Verificar DOIs antes de compilar la bibliografía final (no se
+% comprobaron en línea).
+% =====================================================================

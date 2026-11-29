@@ -6,7 +6,10 @@ Enunciado: `caso.Rmd`. Teoría ya derivada: `teoria.tex` (posteriores conjuntas 
 ## Reglas críticas (aplican a Claude y a TODOS los subagentes)
 1. **Git:** NUNCA ejecutar `git commit`, `git push`, `git add`, `git reset`, `git rebase` ni similares, ni añadir firmas `Co-Authored-By`. Los autores hacen todos los commits a mano. Un hook (`.claude/hooks/bloquear-git.sh`) bloquea solo commit/push; los demás comandos de git quedan prohibidos por esta regla aunque el hook no los detenga.
 2. **Verdad conocida:** las imágenes originales (`horse_binaria.png`, `camera_grises.png`, `astronaut_rgb.png`) solo se usan para (a) generar la contaminación y (b) calcular errores (proporción recuperada, MSE, SNR). **Nunca** para elegir hiperparámetros, valores iniciales, δ², K, iteraciones ni la realización del ruido. Tampoco se usan los valores verdaderos de la simulación (ρ0, σ0, σ0²I_3) como valores iniciales o hiperparámetros.
-3. **Ruido:** una sola realización por escenario con semilla fija declarada de antemano en `99_ejecutar.R`; prohibido probar varias semillas y quedarse con la mejor. Esquema: `seed_ruido = 1000*modelo + 100*idx_escenario` y `seed_mcmc = seed_ruido + cadena`.
+3. **Ruido:** una sola realización por escenario con semilla fija declarada de antemano en `99_ejecutar.R`; prohibido probar varias semillas y quedarse con la mejor. Semillas declaradas y usadas (no cambiarlas: sería otra realización del ruido):
+   - `seed_ruido` por modelo y nivel (0.05 / 0.10 / 0.20): Ising 2051 / 2101 / 2201; grises 3051 / 3101 / 3201; RGB 4051 / 4101 / 4201.
+   - `seed_mcmc` = 1, 2, 3 (una por cadena, iguales en todos los escenarios y modelos).
+   - Píxeles monitoreados (GMRF): esquinas, centro y 7 con semilla 4242.
 4. **No recortar** `y` a [0,1] durante la inferencia; recortar solo al visualizar.
 5. **Codificación binaria:** en `horse_binaria.png`, 0 (negro) → +1 y 1 (blanco) → −1. Así, π_i = Pr(X_i = +1 | y) es la probabilidad de negro.
 6. **No re-derivar** lo que ya está en `teoria.tex`; citarlo por sección.
@@ -47,6 +50,6 @@ informe/             LaTeX final
 | `bayesian-theorist` | Respuestas conceptuales (Z(β), exchange y K finito, \|Q\|, \|I_P+λL\|) en `teoria_respuestas.tex` y correspondencia ecuación ↔ código |
 | `mcmc-coder` | Implementación R/Rcpp, escenarios, sensibilidad a K y `output/*.rds` |
 | `bayesian-auditor` | Auditoría de fugas, codificación, convergencia y métricas (solo lectura) |
-| `latex-reporter` | Informe LaTeX APA final, con figuras de exploración y de los 3 escenarios |
+| `latex-reporter` | Informe APA final en R Markdown (`informe/informe.Rmd` → PDF; tablas desde `output/*.rds`), con figuras de exploración y de los 3 escenarios |
 
 Flujo típico: theorist → coder → auditor → (correcciones) → reporter. Modificar un agente: `/ajustar-agente <nombre> <cambio>`.

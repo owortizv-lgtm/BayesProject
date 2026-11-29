@@ -1,0 +1,30 @@
+---
+title: "Respuestas conceptuales: Restauración Bayesiana de Imágenes"
+author:
+  - "Melissa Chaves Beltrán"
+  - "Owen Deybis Ortiz Velasquez"
+output:
+  pdf_document:
+    latex_engine: pdflatex
+geometry: margin=2.5cm
+fontsize: 11pt
+papersize: a4
+header-includes:
+  - \usepackage[spanish,es-noshorthands]{babel}
+  - \usepackage{amsthm}
+  - \usepackage{enumitem}
+  - \usepackage{booktabs}
+  - \usepackage{float}
+---
+
+```{r setup, include = FALSE}
+# Fuente única: teoria_respuestas.tex (fragmento sin preámbulo), incluido con \input.
+# Ojo: este .Rmd no puede llamarse igual que un .tex existente (rmarkdown
+# sobrescribe y borra el intermedio <nombre>.tex).
+knitr::opts_chunk$set(echo = FALSE)
+f_resp <- normalizePath("teoria_respuestas.tex")
+```
+
+```{r respuestas, results = "asis"}
+cat(sprintf("\\input{%s}\n", f_resp))
+```
