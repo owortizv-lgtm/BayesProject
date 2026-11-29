@@ -1,10 +1,10 @@
 ---
 title: "Restauración bayesiana de imágenes con campos aleatorios de Markov: modelo de Ising y modelos gaussianos"
-subtitle: "Caso de estudio de Estadística Bayesiana"
 author:
   - Melissa Chaves Beltrán
   - Owen Deybis Ortiz Velasquez
-date: "28 de noviembre de 2026"
+date: "15 de diciembre de 2026"
+classoption: titlepage
 output:
   pdf_document:
     latex_engine: pdflatex
@@ -44,6 +44,7 @@ header-includes: |
   \floatplacement{table}{H}
   \DeclareDelimFormat[parencite]{finalnamedelim}{\addspace y\space}
   \DeclareDelimFormat[bib,biblist]{finalnamedelim}{\ifthenelse{\value{listcount}>\maxprtauth}{}{\addspace y\space}}
+  \AtBeginDocument{\title{\includegraphics[width=0.6\textwidth]{logo_unal.png}\\[2.5cm]Restauración bayesiana de imágenes con campos aleatorios de Markov: modelo de Ising y modelos gaussianos\\[0.6cm]{\large Caso de estudio de Estadística Bayesiana}\\[1.5cm]}}
   \AtBeginDocument{\author{Melissa Chaves Beltrán\hspace{3em}Owen Deybis Ortiz Velasquez\\[4pt]\normalsize Estadística Bayesiana, Universidad Nacional de Colombia\\\normalsize Profesor: Juan Sosa}}
   \newcommand{\E}{\mathsf{E}}
   \setlength{\parskip}{2pt}
@@ -139,6 +140,12 @@ n_crit   <- nrow(RG$sig20$criterio)
 \begin{abstract}
 Se estudia la restauración bayesiana de tres imágenes de $128\times128$ píxeles (una silueta binaria, una fotografía en escala de grises y una fotografía RGB) contaminadas con tres niveles de ruido. Se ajustan un modelo de Ising, con muestreador de Gibbs y algoritmo de intercambio aproximado, un campo gaussiano markoviano univariado y su extensión multivariada, ambos con Gibbs y Metropolis--Hastings sobre matrices dispersas. La dependencia espacial reduce el error en todos los escenarios y la mejora crece con el ruido: con $\rho_0 = `r fmt(rho0s[3], 2)`$ la proporción de píxeles recuperados pasa de `r fmt(im$referencia_y[3], 4)` a `r fmt(im$prop_recuperada[3], 4)`, y con $\sigma_0 = `r fmt(sig0s[3], 2)`$ la relación señal-ruido aumenta `r fmt(g_gm[3], 2)` dB en grises y `r fmt(g_rg[3], 2)` dB en RGB. La distribución posterior, además de la restauración, entrega una medida de incertidumbre: en el modelo de Ising concentra la duda en los bordes, mientras que en los modelos gaussianos las desviaciones estándar posteriores son casi uniformes y los intervalos por píxel no están calibrados (infracobertura con ruido débil y en RGB, sobrecobertura en grises con ruido alto). Los parámetros de ruido se subestiman. Una prueba con datos generados por el propio GMRF en grises recupera el ruido y la cobertura nominal, de modo que el código y la verosimilitud están validados y la falta de calibración con la imagen real apunta a la previa. Se documentan los criterios de convergencia (el RGB con mayor ruido los cumple solo tras prolongar la corrida a `r nf(RG$sig20$config$n_iter)` iteraciones) y las decisiones de protocolo.
 \end{abstract}
+
+<!-- Tabla de contenido con enlaces (hyperref); en negro para no recargar la página -->
+```{=latex}
+{\hypersetup{linkcolor=black}\tableofcontents}
+\newpage
+```
 
 # Introducción
 

@@ -14,7 +14,7 @@ Se recupera una imagen limpia a partir de una versión contaminada con ruido, us
 
 [![Informe PDF](https://img.shields.io/badge/Informe-PDF-red?logo=adobeacrobatreader&logoColor=white)](informe/bayes%20-%20caso%20de%20estudio%20-%20melissa%20chaves%20-%20owen%20ortiz.pdf)
 
-Haz clic en la portada o en el botón para abrir el informe completo, de 60 páginas.
+Haz clic en la portada o en el botón para abrir el informe completo, de 63 páginas.
 
 ## Modelos
 
