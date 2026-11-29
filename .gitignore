@@ -8,6 +8,12 @@
 output/*.rds
 output/ckpt/
 
+# Paquete restauraBayes: artefactos de compilación y de R CMD check
+restauraBayes.Rcheck/
+restauraBayes_*.tar.gz
+restauraBayes/src/*.o
+restauraBayes/src/*.so
+
 # Informe: caché de resúmenes y PDF intermedio (el oficial sí se versiona)
 informe/cache_resumenes.rds
 informe/informe.pdf
@@ -15,3 +21,5 @@ informe/*.knit.md
 informe/*.log
 informe/*.aux
 .claude/settings.local.json
+informe/informe_cache/
+informe/informe_files/

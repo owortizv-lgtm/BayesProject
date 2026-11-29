@@ -1,6 +1,8 @@
 // Barridos de Gibbs para el modelo de Ising (teoria.tex, \section{Imagen binaria)
 // Vecinos en formato CSC de A (simétrica): vecinos de i = Ai[Ap[i] : Ap[i+1]-1], base 0.
 // RNG de R (R::runif): reproducible con set.seed().
+// Codigo movido sin cambios desde src/ising.cpp del proyecto (solo se anadio
+// checkUserInterrupt, que no consume numeros aleatorios).
 #include <Rcpp.h>
 using namespace Rcpp;
 
@@ -10,6 +12,8 @@ using namespace Rcpp;
 // con h = 0 es el Ising sin datos (imagen auxiliar del exchange).
 // Primero color 0 y luego color 1, píxeles en orden creciente; se aplican
 // n_barridos barridos. Devuelve una copia (no modifica x).
+//' @rdname barrido_ising
+//' @export
 // [[Rcpp::export]]
 NumericVector barrido_ising(NumericVector x, IntegerVector Ap, IntegerVector Ai,
                             IntegerVector colores, double beta, NumericVector h,
@@ -17,6 +21,7 @@ NumericVector barrido_ising(NumericVector x, IntegerVector Ap, IntegerVector Ai,
      NumericVector z = clone(x);
      const int P = z.size();
      for (int b = 0; b < n_barridos; b++) {
+          Rcpp::checkUserInterrupt();   // Ctrl+C (no consume RNG)
           for (int c = 0; c < 2; c++) {
                for (int i = 0; i < P; i++) {
                     if (colores[i] != c) continue;
@@ -32,6 +37,8 @@ NumericVector barrido_ising(NumericVector x, IntegerVector Ap, IntegerVector Ai,
 
 // Estadístico suficiente ----------
 // S(x) = sum_{i~j} x_i x_j, cada arista una vez (j > i en la lista CSC).
+//' @rdname barrido_ising
+//' @export
 // [[Rcpp::export]]
 double estadistico_S(NumericVector x, IntegerVector Ap, IntegerVector Ai) {
      const int P = x.size();

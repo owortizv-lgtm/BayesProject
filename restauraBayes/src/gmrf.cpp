@@ -9,6 +9,8 @@ using namespace Rcpp;
 // Barrido por tablero de ajedrez ----------
 // Primero color 0 y luego color 1, píxeles en orden creciente (los del mismo
 // color son condicionalmente independientes). Devuelve una copia (no modifica x).
+//' @rdname barrido_gmrf
+//' @export
 // [[Rcpp::export]]
 NumericVector barrido_gmrf(NumericVector x, IntegerVector Ap, IntegerVector Ai,
                            IntegerVector colores, NumericVector y, NumericVector d,
@@ -18,6 +20,7 @@ NumericVector barrido_gmrf(NumericVector x, IntegerVector Ap, IntegerVector Ai,
      const int P = z.size();
      const double ps = 1.0 / sigma2, tm = tau * mu;
      for (int b = 0; b < n_barridos; b++) {
+          Rcpp::checkUserInterrupt();   // Ctrl+C (no consume RNG)
           for (int c = 0; c < 2; c++) {
                for (int i = 0; i < P; i++) {
                     if (colores[i] != c) continue;
@@ -33,6 +36,8 @@ NumericVector barrido_gmrf(NumericVector x, IntegerVector Ap, IntegerVector Ai,
 }
 
 // Forma cuadrática x' L x = sum_{i~j} (x_i - x_j)^2 (cada arista una vez) ----------
+//' @rdname barrido_gmrf
+//' @export
 // [[Rcpp::export]]
 double suma_dif2(NumericVector x, IntegerVector Ap, IntegerVector Ai) {
      const int P = x.size();

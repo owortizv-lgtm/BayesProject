@@ -14,7 +14,7 @@ Se recupera una imagen limpia a partir de una versión contaminada con ruido, us
 
 [![Informe PDF](https://img.shields.io/badge/Informe-PDF-red?logo=adobeacrobatreader&logoColor=white)](informe/bayes%20-%20caso%20de%20estudio%20-%20melissa%20chaves%20-%20owen%20ortiz.pdf)
 
-Haz clic en la portada o en el botón para abrir el informe completo, de 63 páginas.
+Haz clic en la portada o en el botón para abrir el informe completo, de 65 páginas.
 
 ## Modelos
 
@@ -43,11 +43,32 @@ Cada modelo se corre en tres escenarios de ruido, ρ0 o σ0 ∈ {0.05, 0.10, 0.2
 
 Cada panel muestra, por fila, la imagen original, la contaminada y la restaurada en los tres niveles de ruido. Las cifras completas están en el informe.
 
+## Librería `restauraBayes`
+
+Todo el código de los modelos está en el paquete [`restauraBayes/`](restauraBayes/). Además de los muestreadores que usa el proyecto, ofrece una interfaz para restaurar cualquier imagen:
+
+```r
+# Instalación (desde la raíz del proyecto)
+install.packages("restauraBayes", repos = NULL, type = "source")
+# o desde GitHub, si el repositorio es público:
+# remotes::install_github("<usuario>/BayesProject", subdir = "restauraBayes")
+
+library(restauraBayes)
+img <- leer_imagen("imagenes/camera_grises.png")   # detecta binaria / grises / RGB
+y   <- contaminar(img, nivel = 0.10, semilla = 3101)
+fit <- restaurar(y, n_iter = 5000, burn = 1000)    # barra de progreso con tiempo estimado
+summary(fit)                                       # parámetros, IC 95 %, ESS, R-hat, aceptación
+plot(fit)                                          # contaminada | restaurada | incertidumbre
+evaluar(fit, original = img)                       # MSE / SNR o proporción recuperada
+```
+
+Aparte de `contaminar()`, `evaluar()` es la única función de la interfaz que recibe la imagen original, y sirve solo para medir el error. Ninguna función de inferencia (`restaurar`, `mcmc_*`, `hiper_por_defecto`, `inicios_por_defecto`) la recibe. Con las mismas semillas e inicios, el paquete produce cadenas idénticas bit a bit a las del código con el que se obtuvieron los resultados del informe. Lo comprueba `90_equivalencia_paquete.R`; el resultado está en `output/equivalencia_paquete.rds`.
+
 ## Requisitos
 
-- **R ≥ 4.6** con los paquetes `Rcpp`, `Matrix`, `coda` y `png`. `parallel` viene incluido en R.
-- **Compilador de C++** para Rcpp: `build-essential` en Linux o Xcode CLT en macOS. Los barridos de Gibbs de `src/*.cpp` se compilan al cargar los scripts.
-- **Linux o macOS.** Las cadenas se corren en paralelo con `parallel::mclapply`, que en Windows no paraleliza; allí habría que usar `mc.cores = 1` y el tiempo se multiplica.
+- **R ≥ 4.1** (los resultados se obtuvieron con R 4.6.2) con los paquetes `Rcpp`, `Matrix`, `coda`, `png` y `cli`. `parallel` viene incluido en R.
+- **Compilador de C++** para Rcpp: `build-essential` en Linux o Xcode CLT en macOS. Los barridos de Gibbs (`restauraBayes/src/*.cpp`) se compilan al instalar el paquete.
+- **Linux o macOS** para los scripts del proyecto: `99_ejecutar.R` corre las cadenas en paralelo con `parallel::mclapply`, que en Windows no paraleliza. Allí habría que usar `mc.cores = 1` y el tiempo se multiplica. La función `restaurar()` del paquete cambia sola a modo secuencial en Windows.
 - **Recursos:** se usaron 12 núcleos y 15.6 GB de RAM. El pico de memoria de una corrida completa ronda los 6 GB.
 - **Solo para el informe:** `rmarkdown`, `knitr` y una distribución de LaTeX (TinyTeX) con `babel-spanish`, `biblatex-apa` y `biber`. La versión exacta de los paquetes usados está en `output/sessionInfo.txt`.
 
@@ -57,7 +78,8 @@ Todos los comandos se corren **desde la raíz del proyecto**. Los resultados se 
 
 | Paso | Comando | Qué hace | Tiempo aprox. |
 |:--|:--|:--|:--|
-| 1 | `Rscript 01_grafo.R` | (Opcional) Construye y verifica el grafo de 4 vecinos, la Laplaciana L = D − A, los grados 2, 3 y 4, la vectorización por columnas y la matriz RGB P×3. Los demás scripts lo cargan con `source()`. | segundos |
+| 0 | `R CMD INSTALL restauraBayes` | **Obligatorio.** Instala el paquete `restauraBayes`, que contiene todo el código de los modelos. Los archivos `01_grafo.R` a `04_gmrf_rgb.R` solo lo cargan. | ≈ 1 min |
+| 1 | `Rscript -e 'restauraBayes::verificar_grafo(restauraBayes::construir_grafo(128, 128))'` | (Opcional) Verifica el grafo de 4 vecinos, la Laplaciana L = D − A y los grados 2, 3 y 4. | segundos |
 | 2 | `Rscript 00_exploracion.R` | Exploración de las tres imágenes: frecuencias binarias e histogramas de grises y de los canales RGB. | segundos |
 | 3 | `Rscript 99_ejecutar.R ising` | Ising: MCMC de los 3 escenarios, métricas, figura con β fijo y figuras. | ≈ 2.5 h |
 | 4 | `Rscript 99_ejecutar.R gmrf` | GMRF en grises: 9 cadenas en paralelo de 30 000 iteraciones, métricas y figuras. | ≈ 1–1.5 h |
@@ -69,6 +91,7 @@ Todos los comandos se corren **desde la raíz del proyecto**. Los resultados se 
 | 10 | `RSTUDIO_PANDOC=<ruta de pandoc> Rscript -e 'rmarkdown::render("informe/informe.Rmd")'` | Genera el informe en PDF. Las tablas y cifras se leen de `output/*.rds`. | minutos |
 
 Notas:
+- **Equivalencia del paquete:** `Rscript 90_equivalencia_paquete.R` (entre 10 y 70 min) comprueba que los muestreadores del paquete dan cadenas idénticas bit a bit al código anterior y a las guardadas en `output/`. Necesita la copia local del código anterior (`.refs/codigo_original/`, no versionada). El resultado de la última comprobación está en `output/equivalencia_paquete.rds`.
 - **Pasos 3 a 5 de una vez:** `Rscript 99_ejecutar.R`, sin argumentos, los corre en ese orden.
 - **Solo un nivel:** se puede correr un nivel con `Rscript 99_ejecutar.R ising rho05` o `Rscript 99_ejecutar.R rgb sig20`.
 - **Regenerar solo las figuras, sin MCMC:** `Rscript 99_ejecutar.R figuras`, `gmrf_figuras` o `rgb_figuras`.
@@ -109,11 +132,12 @@ Las imágenes originales solo se usan para generar la contaminación y para calc
 ```
 BayesProject/
 ├── imagenes/                  imágenes de referencia (128 × 128)
-├── 01_grafo.R                 grafo de vecindad, Laplaciana, vectorización, RGB P×3
-├── 02_ising.R                 MCMC del modelo de Ising
-├── 03_gmrf_grises.R           MCMC del GMRF en escala de grises
-├── 04_gmrf_rgb.R              MCMC del GMRF RGB (con checkpoints)
-├── src/                       barridos de Gibbs en C++ (ising.cpp, gmrf.cpp, gmrf_rgb.cpp)
+├── restauraBayes/             paquete de R con todo el código de los modelos
+│   ├── R/                     grafo, Ising, GMRF grises, GMRF RGB e interfaz (contaminar, restaurar, evaluar)
+│   ├── src/                   barridos de Gibbs en C++ (ising.cpp, gmrf.cpp, gmrf_rgb.cpp)
+│   └── tests/                 pruebas (testthat)
+├── 01_grafo.R … 04_gmrf_rgb.R cargan el paquete (library(restauraBayes)); se conservan por compatibilidad
+├── 90_equivalencia_paquete.R  prueba de equivalencia bit a bit paquete frente al código anterior
 ├── 99_ejecutar.R              configuración declarada y ejecución de todos los escenarios
 ├── 00_exploracion.R           exploración de las imágenes
 ├── 92_sintetico_gmrf.R        prueba con datos sintéticos (GMRF en grises)

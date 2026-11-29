@@ -27,11 +27,13 @@ Enunciado: `caso.Rmd`. Teoría ya derivada: `teoria.tex` (posteriores conjuntas 
 ## Estructura objetivo
 ```
 imagenes/            PNG originales (caso.Rmd los busca aquí)
-01_grafo.R           grafo 4-vecinos, A, D, L=D-A (Matrix), vectorización por columnas, RGB P×3
-02_ising.R           Ising: Gibbs (tablero de ajedrez) + exchange aproximado
-03_gmrf_grises.R     GMRF univariado: Gibbs + MH(τ, λ) con Cholesky disperso
-04_gmrf_rgb.R        GMRF multivariado: Gibbs + MH(λ), Wishart / Wishart Inversa
-src/*.cpp            barridos de Gibbs en Rcpp
+restauraBayes/       paquete R: ÚNICA fuente del código de los modelos (R/ y src/*.cpp en Rcpp),
+                     interfaz leer_imagen / contaminar / restaurar / evaluar; instalar con
+                     R CMD INSTALL restauraBayes antes de correr cualquier script
+01_grafo.R … 04_gmrf_rgb.R  shims que hacen library(restauraBayes) (compatibilidad)
+                     grafo 4-vecinos y L=D-A; Ising: Gibbs + exchange aproximado; GMRF univariado:
+                     Gibbs + MH(τ, λ) con Cholesky disperso; GMRF RGB: Gibbs + MH(λ), W_3 / IW_3
+90_equivalencia_paquete.R  equivalencia bit a bit paquete frente a .refs/codigo_original/
 99_ejecutar.R        corre los escenarios ρ0, σ0 ∈ {0.05, 0.10, 0.20}
 output/*.rds         resultados (ignorados por git), incluido ising_sensK.rds (sensibilidad a K = 10, 30, 100)
 figuras/             PNG para informe y README
@@ -48,7 +50,7 @@ informe/             LaTeX final
 | Agente | Uso |
 |:--|:--|
 | `bayesian-theorist` | Respuestas conceptuales (Z(β), exchange y K finito, \|Q\|, \|I_P+λL\|) en `teoria_respuestas.tex` y correspondencia ecuación ↔ código |
-| `mcmc-coder` | Implementación R/Rcpp, escenarios, sensibilidad a K y `output/*.rds` |
+| `mcmc-coder` | Implementación R/Rcpp en el paquete `restauraBayes/` (con tests, check y equivalencia bit a bit), escenarios, sensibilidad a K y `output/*.rds` |
 | `bayesian-auditor` | Auditoría de fugas, codificación, convergencia y métricas (solo lectura) |
 | `latex-reporter` | Informe APA final en R Markdown (`informe/informe.Rmd` → PDF; tablas desde `output/*.rds`), con figuras de exploración y de los 3 escenarios |
 

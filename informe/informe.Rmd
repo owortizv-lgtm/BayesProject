@@ -492,7 +492,7 @@ El Algoritmo \ref{alg:gris} resume una iteración. Los cuatro bloques de paráme
 \end{algorithmic}
 \end{algorithm}
 
-## Hiperparámetros, valores iniciales y condiciones de ejecución
+## Hiperparámetros, valores iniciales y condiciones de ejecución {#sec:gris_hiper}
 
 ```{r gris_hiper}
 h <- GM$sig10$config$hiper
@@ -643,7 +643,7 @@ El Algoritmo \ref{alg:rgb} resume una iteración. Además de lo exigido (Gibbs p
 \end{algorithmic}
 \end{algorithm}
 
-## Hiperparámetros, valores iniciales y condiciones de ejecución
+## Hiperparámetros, valores iniciales y condiciones de ejecución {#sec:rgb_hiper}
 
 ```{r rgb_hiper}
 h <- RG$sig10$config$hiper
@@ -937,14 +937,68 @@ tti <- data.frame(c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""),
 
 *Costo computacional.* El costo por iteración (Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag}) varía entre los modelos, entre `r fmt(min(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` y `r fmt(max(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` ms: el Ising paga $K$ barridos de Gibbs por actualización de $\beta$; los GMRF pagan una factorización de Cholesky dispersa por cada propuesta (dos por iteración en RGB, la de $\lambda$ y la del movimiento de escala), además de las operaciones con matrices $3\times3$ por píxel en RGB. Como las cadenas se corrieron en paralelo y compartieron la CPU con otras tareas, estas diferencias no deben interpretarse como costos relativos de los algoritmos. Lo que sí es claro es el costo total: las iteraciones que exige la mezcla lenta del RGB llevan cada cadena a más de `r fmt(floor(min(tt_rg[1, ]) / 3600), 0)` horas.
 
-*Escalabilidad.* Con mayor resolución, el número de píxeles $P$ crece cuadráticamente con el lado de la imagen. Cada barrido de Gibbs cuesta $O(P)$ y se puede paralelizar por tablero, por lo que escala bien. La factorización de Cholesky dispersa de una Laplaciana bidimensional cuesta del orden de $O(P^{3/2})$ operaciones con reordenamientos adecuados y requiere memoria de orden $O(P\log P)$ [@rue2005]; es el cuello de botella de los GMRF. En el Ising, el costo por iteración es proporcional a $K\cdot P$ y el $K$ necesario probablemente aumenta con el tamaño de la red porque la mezcla cerca del punto crítico se hace más lenta. Estas relaciones son resultados teóricos generales; no se midieron en imágenes de mayor tamaño. En la práctica, para resoluciones mayores haría falta una paralelización más agresiva, factorizaciones aproximadas o métodos que eviten el determinante (por ejemplo, aproximaciones de Laplace anidadas), a costa de nuevos errores de aproximación.
+*Escalabilidad.* Con mayor resolución, el número de píxeles $P$ crece cuadráticamente con el lado de la imagen. Cada barrido de Gibbs cuesta $O(P)$ y se puede paralelizar por tablero, por lo que escala bien. La factorización de Cholesky dispersa de una Laplaciana bidimensional cuesta del orden de $O(P^{3/2})$ operaciones con reordenamientos adecuados y requiere memoria de orden $O(P\log P)$ [@rue2005]; es el cuello de botella de los GMRF. En el Ising, el costo por iteración es proporcional a $K\cdot P$ y el $K$ necesario probablemente aumenta con el tamaño de la red porque la mezcla cerca del punto crítico se hace más lenta. Estas relaciones son resultados teóricos generales; no se midieron en imágenes de mayor tamaño. En la práctica, para resoluciones mayores haría falta una paralelización más agresiva, factorizaciones aproximadas o métodos que eviten el determinante (por ejemplo, aproximaciones de Laplace anidadas), a costa de nuevos errores de aproximación. Como ventaja práctica, el paquete `restauraBayes` (Sección \ref{sec:paquete}) permite reutilizar los tres muestreadores con otras imágenes y estimar el tiempo de una corrida antes de lanzarla.
+
+# Implementación: el paquete `restauraBayes` {#sec:paquete}
+
+```{r equiv_calc, include = FALSE}
+EQ <- resumen_equivalencia()
+```
+
+Todo el código de los modelos está en el paquete de `R` `restauraBayes` (carpeta `restauraBayes/` del proyecto), que se instala con `R CMD INSTALL restauraBayes`; los scripts `01_grafo.R` a `04_gmrf_rgb.R` solo ejecutan `library(restauraBayes)`. Su arquitectura combina `R`, `Rcpp` [@eddelbuettel2011] y `Matrix`: los barridos de Gibbs por tablero de ajedrez, que son la parte más costosa por iteración, están en `C++` (`restauraBayes/src/*.cpp`); el resto (pasos de Metropolis--Hastings, Cholesky disperso con `Matrix`, diagnósticos con `coda` [@plummer2006], contaminación y métricas) está en `R`. La Tabla \ref{tab:paquete_corresp} relaciona las funciones con los algoritmos del informe.
+
+```{r paquete_corresp}
+dp <- data.frame(
+     c("`construir_grafo`", "`mcmc_ising`", "`mcmc_gmrf`", "`mcmc_rgb`", "`restaurar`", "`leer_imagen`, `contaminar`", "`hiper_por_defecto`, `inicios_por_defecto`", "`summary`, `plot`, `evaluar`"),
+     c("Grafo de 4 vecinos, $\\boldsymbol{L}=\\boldsymbol{D}-\\boldsymbol{A}$, orden por columnas",
+       "Gibbs por tablero e intercambio aproximado ($K$ barridos)",
+       "Gibbs por tablero y MH de $(\\tau,\\lambda)$ con Cholesky disperso",
+       "Gibbs con Wishart / Wishart Inversa, MH de $\\lambda$ y movimiento de escala",
+       "Interfaz: elige el modelo, corre las cadenas y los diagnósticos",
+       "Codificación binaria y ruido con semilla obligatoria",
+       "Hiperparámetros e inicios del proyecto (Secciones \\ref{sec:ising_hiper}, \\ref{sec:gris_hiper} y \\ref{sec:rgb_hiper})",
+       "Resúmenes, gráficos y métricas frente a la original"),
+     c("Sección \\ref{sec:datos}", "Algoritmo \\ref{alg:ising}, Sección \\ref{sec:ising}", "Algoritmo \\ref{alg:gris}, Sección \\ref{sec:gris}",
+       "Algoritmo \\ref{alg:rgb}, Sección \\ref{sec:rgb}", "Secciones \\ref{sec:ising}, \\ref{sec:gris} y \\ref{sec:rgb}",
+       "Sección \\ref{sec:datos}", "Secciones \\ref{sec:ising}, \\ref{sec:gris} y \\ref{sec:rgb}", "Secciones \\ref{sec:ising}, \\ref{sec:gris} y \\ref{sec:rgb}"))
+dp[[1]] <- gsub("`([^`]+)`", "\\\\texttt{\\1}", gsub("_", "\\\\_", dp[[1]]))
+names(dp) <- c("Función", "Contenido", "Referencia en el informe")
+tab(dp, "Correspondencia entre las funciones del paquete \\texttt{restauraBayes} y los algoritmos y secciones del informe.", align = "lp{6.6cm}p{4cm}", size = "footnotesize")
+```
+
+La interfaz pública es corta. El ejemplo siguiente restaura una imagen binaria con las semillas y los hiperparámetros del proyecto; el código no se ejecuta en este documento.
+
+```{r ejemplo_uso, echo = TRUE, eval = FALSE}
+library(restauraBayes)
+ruta <- system.file("extdata", "figura_binaria.png", package = "restauraBayes")
+img  <- leer_imagen(ruta)                        # 0 (negro) -> +1, 1 (blanco) -> -1
+y    <- contaminar(img, nivel = 0.10, semilla = 2101)   # una sola realización
+fit  <- restaurar(y, n_iter = 2000, burn = 500, K = 30) # 3 cadenas, en paralelo
+summary(fit)      # medias, IC 95 %, ESS, R-hat y aceptación
+plot(fit)         # contaminada | restaurada | mapa de pi_i
+evaluar(fit, img) # proporción recuperada; compara con la línea base de y
+```
+
+Aparte de `contaminar()`, `evaluar()` es la única función de la interfaz que recibe la imagen original; ninguna función de inferencia la recibe, lo que mantiene la regla de no usar la verdad conocida para elegir hiperparámetros ni inicios. Por defecto, el inicio de $\rho$ de la cadena 1 es $0.06$, para no coincidir con $\rho_0$; en las corridas del informe fue $0.05$ en $\rho_0=0.10$ y $0.20$, de modo que, para reproducir esas corridas exactamente, se pasan esos inicios mediante el argumento `inicios` (están en `config$inicios` de cada `output/ising_*.rds`).
+
+**Equivalencia con el código de los resultados.** Con las mismas semillas e inicios, el paquete produce cadenas idénticas bit a bit a las del código con el que se obtuvieron los resultados de este informe. Esto se comprobó en `90_equivalencia_paquete.R` con `r EQ$n` comparaciones, de las cuales `r EQ$n_ok` resultaron `identical` (diferencia máxima `r fmt(EQ$dif_max, 0)`): `r EQ$n_mcmc` entre los muestreadores del paquete y el código anterior en los tres modelos (incluida la reanudación del RGB desde un punto de control, `r EQ$n_ckpt` de ellas); `r EQ$n_restau` entre `restaurar()` con y sin contador de progreso y frente a las llamadas directas; `r EQ$n_200` en las primeras $200$ iteraciones de las tres cadenas frente a `output/ising_rho10.rds`, `gmrf_sig10.rds` y `rgb_sig05.rds`; y `r EQ$n_otros` de lectura, contaminación, grafo, hiperparámetros e inicios. La comprobación frente a los `.rds` cubre solo esas $200$ iteraciones de tres escenarios y no las corridas completas. Además, la suite de pruebas (`devtools::test()`) no tiene fallos y `R CMD check` termina sin problemas.
+
+**Contador y estimación de tiempo.** Con `progreso = TRUE`, `restaurar()` estima antes de empezar el tiempo total a partir de unas pocas iteraciones de calibración y luego muestra una barra con la iteración, el porcentaje y el tiempo restante. Ni la calibración ni la barra consumen números aleatorios: `progreso = FALSE` da las mismas cadenas. Esto es útil para decidir, antes de lanzar una corrida de horas como las del RGB, si una resolución mayor es viable (Sección \ref{sec:disc}). Las cadenas corren en paralelo en Linux y macOS y en secuencia en Windows, y el RGB admite puntos de control opcionales.
+
+```{r paquete_ejemplo, fig.cap = "Ejemplo ejecutado de la interfaz de \\texttt{restauraBayes} con la imagen de $16\\times16$ del paquete en escala de grises, $\\sigma_0=0.10$, semilla $1$, $500$ iteraciones y $2$ cadenas. Es solo una ilustración del uso del paquete y no forma parte de los resultados del informe.", fig.width = 9, fig.height = 3.4, out.width = "\\linewidth", cache = TRUE}
+suppressMessages(library(restauraBayes))
+gr_ej  <- leer_imagen(system.file("extdata", "figura_grises.png", package = "restauraBayes"))
+y_ej   <- contaminar(gr_ej, nivel = 0.10, semilla = 1)
+fit_ej <- restaurar(y_ej, n_iter = 500, burn = 100, cadenas = 2, progreso = FALSE)
+plot(fit_ej)
+```
 
 # Reproducibilidad {#sec:repro}
 
-El código, las semillas y los resultados están en el repositorio del proyecto. Las funciones y scripts, por orden de dependencia, son:
+El código, las semillas y los resultados están en el repositorio del proyecto. **El primer paso es instalar el paquete** `restauraBayes` (Sección \ref{sec:paquete}) con `R CMD INSTALL restauraBayes`, desde la raíz del proyecto; necesita un compilador de `C++`. Las funciones y scripts, por orden de dependencia, son:
 
 * `00_exploracion.R`: exploración de las tres imágenes originales; `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización;
-* `02_ising.R`, `03_gmrf_grises.R` y `04_gmrf_rgb.R`: los tres MCMC (Gibbs en `Rcpp`, en `src/ising.cpp`, `src/gmrf.cpp` y `src/gmrf_rgb.cpp` [@eddelbuettel2011]) y las métricas;
+* `02_ising.R`, `03_gmrf_grises.R` y `04_gmrf_rgb.R`: cargan el paquete, que contiene los tres MCMC (muestreadores en `restauraBayes/R/` y barridos de Gibbs en `Rcpp`, en `restauraBayes/src/` [@eddelbuettel2011]) y las métricas; `90_equivalencia_paquete.R` comprueba que el paquete reproduce las cadenas del código original (Sección \ref{sec:paquete});
 * `98_piloto_ising_K.R`, `97_piloto_gmrf.R` y `95_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
 * `99_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
 * `96_verificar_marginal_gmrf.R` y `94_verificar_marginal_rgb.R`: validaciones con la verosimilitud marginal;

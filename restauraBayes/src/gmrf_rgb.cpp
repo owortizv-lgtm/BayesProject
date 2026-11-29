@@ -29,6 +29,8 @@ static bool chol3(const double A[9], double C[9]) {
 // Color 0 y luego color 1, píxeles en orden creciente; en cada píxel se generan
 // z_1, z_2, z_3 ~ N(0, 1) en ese orden y X_i = mu_i* + C^{-T} z, con C C' la
 // precisión condicional (Cov = (C C')^{-1} = C^{-T} C^{-1}). Devuelve una copia.
+//' @rdname barrido_gmrf_rgb
+//' @export
 // [[Rcpp::export]]
 NumericMatrix barrido_gmrf_rgb(NumericMatrix X, IntegerVector Ap, IntegerVector Ai,
                                IntegerVector colores, NumericMatrix Y, NumericVector d,
@@ -50,6 +52,7 @@ NumericMatrix barrido_gmrf_rgb(NumericMatrix X, IntegerVector Ap, IntegerVector 
      for (int r = 0; r < 3; r++)
           Om[r] = Omega(r, 0) * mu[0] + Omega(r, 1) * mu[1] + Omega(r, 2) * mu[2];
      for (int b = 0; b < n_barridos; b++) {
+          Rcpp::checkUserInterrupt();   // Ctrl+C (no consume RNG)
           for (int col = 0; col < 2; col++) {
                for (int i = 0; i < P; i++) {
                     if (colores[i] != col) continue;
@@ -88,6 +91,8 @@ NumericMatrix barrido_gmrf_rgb(NumericMatrix X, IntegerVector Ap, IntegerVector 
 }
 
 // X' L X = sum_{i~j} (x_i - x_j)(x_i - x_j)' (3 x 3, cada arista una vez) ----------
+//' @rdname barrido_gmrf_rgb
+//' @export
 // [[Rcpp::export]]
 NumericMatrix cruz_dif_rgb(NumericMatrix X, IntegerVector Ap, IntegerVector Ai) {
      const int P = X.nrow();

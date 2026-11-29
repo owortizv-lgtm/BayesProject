@@ -224,3 +224,16 @@ comparar_ini_ising <- function() {
           post_burn_ident = all(sapply(dif, function(d) all(sapply(d, function(i) !any(i > burn))))),
           n_dif = sapply(dif, function(d) max(0, unlist(d))))
 }
+
+# Equivalencia del paquete restauraBayes con el código original ----------
+# Lee output/equivalencia_paquete.rds (90_equivalencia_paquete.R) y resume número y cobertura.
+resumen_equivalencia <- function() {
+     x <- readRDS(f_out("equivalencia_paquete.rds"))
+     o <- x$objeto
+     list(n = nrow(x), n_ok = sum(x$identical), dif_max = max(x$dif_max),
+          n_mcmc   = sum(grepl("^mcmc_(ising|gmrf|rgb) (paquete|con checkpoint)", o)),
+          n_ckpt   = sum(grepl("checkpoint", o)),
+          n_restau = sum(grepl("^restaurar", o)),
+          n_200    = sum(grepl("\\[1:200\\]", o)),
+          n_otros  = sum(!grepl("^mcmc_|^restaurar|\\[1:200\\]", o)))
+}
