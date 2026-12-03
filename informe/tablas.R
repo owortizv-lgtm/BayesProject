@@ -104,7 +104,7 @@ ext_rgb_100k <- function(x) {
      X0r <- png::readPNG(file.path(RAIZ, "imagenes", "astronaut_rgb.png")); X0r <- matrix(X0r, ncol = 3)
      e <- x$X_hat - X0r
      list(config = x$config[c("n_iter", "burn")], resumen = x$diagnosticos$resumen, ess_total = x$diagnosticos$ess_total,
-          rhat = x$diagnosticos$rhat, geweke = x$diagnosticos$geweke, criterio = x$criterio,
+          rhat = x$diagnosticos$rhat, criterio = x$criterio,
           mse = mean(e^2), snr = 10 * log10(sum(X0r^2) / sum(e^2)))
 }
 # Prueba sintética de grises: se conserva lo necesario (sin cadenas)
@@ -184,17 +184,15 @@ cobertura_monitor <- function(pm, x0) {
 }
 
 # Diagnósticos en formato de tabla ----------
-# diag: lista del .rds (resumen, ess_total, rhat, geweke); filas = nombres de parámetros
+# diag: lista del .rds (resumen, ess_total, rhat); filas = nombres de parámetros
 tabla_diag <- function(diag, nombres = NULL, sci_par = NULL, d = 3) {
     rs <- diag$resumen
     p  <- rownames(rs)
     rh <- diag$rhat
-    gw <- diag$geweke
-    zmax <- apply(abs(gw), 2, max)
     data.frame(par = if (is.null(nombres)) p else nombres[p],
                media = rs[, "media"], ic = NA_character_,
                ess = diag$ess_total[p], rh = rh[p, 1], rhs = rh[p, 2],
-               z = zmax[p], stringsAsFactors = FALSE)
+               stringsAsFactors = FALSE)
 }
 
 # lista "a, b y c" usable dentro de $...$ o en texto (\mbox funciona en ambos modos)

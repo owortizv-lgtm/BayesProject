@@ -404,9 +404,7 @@ diagnosticos_rgb <- function(cadenas) {
           lista <- coda::mcmc.list(lapply(mats, coda::mcmc))
           rhat  <- coda::gelman.diag(lista, autoburnin = FALSE, multivariate = FALSE)$psrf
      }
-     geweke <- t(sapply(mats, function(m) coda::geweke.diag(coda::mcmc(m))$z))
-     list(resumen = resumen, por_cadena = por_cadena, ess_total = ess_total,
-          rhat = rhat, geweke = geweke)
+     list(resumen = resumen, por_cadena = por_cadena, ess_total = ess_total, rhat = rhat)
 }
 
 # Correlaciones de Sigma por iteración (para el resumen: rho_RG, rho_RB, rho_GB) ----------

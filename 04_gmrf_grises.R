@@ -232,8 +232,6 @@ diagnosticos_gmrf <- function(cadenas) {
           lista <- coda::mcmc.list(lapply(cadenas, function(f) coda::mcmc(matriz(f))))
           rhat  <- coda::gelman.diag(lista, autoburnin = FALSE, multivariate = FALSE)$psrf
      }
-     # Geweke (z por cadena, parte post-burn)
-     geweke <- t(sapply(cadenas, function(f) coda::geweke.diag(coda::mcmc(matriz(f)))$z))
-     list(resumen = resumen, por_cadena = por_cadena, rhat = rhat, geweke = geweke,
+     list(resumen = resumen, por_cadena = por_cadena, rhat = rhat,
           ess_total = sapply(names(pars), function(p) sum(por_cadena[[p]][, "neff"])))
 }

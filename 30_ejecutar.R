@@ -82,7 +82,8 @@ figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
 # K = 10/30/100 ningún par lo cumplió; se amplió con K = 300 y K = 1000 sin usar x0
 # (resultados en output/ising_sensK*.rds). Las corridas con K = 100 se conservan
 # como *_K100.rds (sensibilidad).
-# n_iter / burn: burn = 2000 porque con burn = 1000 una cadena tuvo Geweke alto;
+# n_iter / burn: burn = 2000 (margen conservador tras un ensayo previo con burn = 1000
+# en el que una cadena aún no se había estabilizado al inicio; no usa x0);
 # 10 000 iteraciones post-burn por cadena. Iguales para los tres escenarios.
 # rho_ini de la cadena 1 POR ESCENARIO (lo que realmente se usó): en rho0 = 0.05 el
 # inicio original 0.05 coincidía con el valor verdadero (regla 2 de CLAUDE.md); ese

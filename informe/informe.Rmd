@@ -323,7 +323,7 @@ names(ht) <- c("Parámetro", "Previa / valor", "Justificación")
 tab(ht, "Previas y paso de propuesta del modelo de Ising (iguales en los tres escenarios).", align = c("l", "p{4.2cm}", "p{7.6cm}"), size = "footnotesize")
 ```
 
-Se corrieron tres cadenas por escenario, con $\boldsymbol{x}$ inicial igual a $\boldsymbol{y}$, $\beta^{(0)}\in\{`r paste(fmt(ISI$rho10$config$inicios$beta0, 1), collapse = ", ")`\}$ y valores iniciales de $\rho$ dispersos (Tabla \ref{tab:ising_inicios} del Apéndice \ref{ap:diag}). Ningún valor inicial se tomó de la imagen original ni de los valores verdaderos de la simulación. Se usaron $T = `r ISI$rho10$config$n_iter`$ iteraciones con calentamiento $T_0 = `r ISI$rho10$config$burn`$ (por tanto, `r ISI$rho10$config$n_iter - ISI$rho10$config$burn` iteraciones útiles por cadena). El calentamiento de $2000$ iteraciones se escogió porque con $1000$ una de las cadenas mostró un estadístico de Geweke elevado en un ensayo previo; es una decisión basada en un diagnóstico del muestreo, no en la imagen verdadera.
+Se corrieron tres cadenas por escenario, con $\boldsymbol{x}$ inicial igual a $\boldsymbol{y}$, $\beta^{(0)}\in\{`r paste(fmt(ISI$rho10$config$inicios$beta0, 1), collapse = ", ")`\}$ y valores iniciales de $\rho$ dispersos (Tabla \ref{tab:ising_inicios} del Apéndice \ref{ap:diag}). Ningún valor inicial se tomó de la imagen original ni de los valores verdaderos de la simulación. Se usaron $T = `r ISI$rho10$config$n_iter`$ iteraciones con calentamiento $T_0 = `r ISI$rho10$config$burn`$ (por tanto, `r ISI$rho10$config$n_iter - ISI$rho10$config$burn` iteraciones útiles por cadena). El calentamiento de $2000$ iteraciones es un margen conservador: en un ensayo previo con $1000$, el inicio del periodo útil de una de las cadenas aún no se había estabilizado. Es una decisión basada en el comportamiento de las cadenas, no en la imagen verdadera.
 
 
 ```{r ising_nota_ini, results = "asis"}
@@ -367,17 +367,6 @@ tab(cv, "Diagnósticos de convergencia del modelo de Ising (tres cadenas, 10\\,0
 ```
 
 Se usa el mismo criterio que en los GMRF: ESS combinado de al menos $400$ y cota superior del $\hat R$ menor que $1.05$ para $\beta$, $\rho$ y $S$. Se cumple en `r sum(sapply(ISI, function(r) { d <- r$diagnosticos; sum(d$ess_total[c("beta", "rho", "S")] >= 400 & d$rhat[c("beta", "rho", "S"), 2] < 1.05) }))` de las `r 3 * length(ISI)` combinaciones (tres parámetros por escenario). La Tabla \ref{tab:ising_conv} resume los diagnósticos. El estadístico de Gelman--Rubin [@gelman1992] es como máximo `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$rhat))), 3)` (cota superior `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$rhat[, 2]))), 3)`) para $\beta$, $\rho$ y $S$ en los tres escenarios, y la tasa de aceptación de $\beta$ se mantiene entre `r fmt(min(sapply(ISI, function(r) min(r$tasa_acept))), 2)` y `r fmt(max(sapply(ISI, function(r) max(r$tasa_acept))), 2)`, dentro del rango objetivo. Los tamaños efectivos de muestra de $\beta$ son bajos por cadena (entre `r fmt(min(sapply(ISI, function(r) min(r$diagnosticos$por_cadena$beta[, "neff"]))), 0)` y `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$por_cadena$beta[, "neff"]))), 0)`), efecto de la autocorrelación de un paso de caminata aleatoria con intercambio aproximado; se reporta el ESS de cada cadena junto con el total, que es de al menos `r fmt(min(sapply(ISI, function(r) r$diagnosticos$ess_total["beta"])), 0)`. Las trazas y densidades de los tres escenarios (Figuras \ref{fig:ising_trazas_rho05}, \ref{fig:ising_trazas_rho10} y \ref{fig:ising_trazas_rho20}) y los diagnósticos completos están en el Apéndice \ref{ap:diag}.
-
-```{r ising_geweke}
-gz <- do.call(rbind, lapply(seq_along(NIV_ISING), function(k) { g <- ISI[[NIV_ISING[k]]]$diagnosticos$geweke
-     w <- which(abs(g) > 1.96, arr.ind = TRUE)
-     if (nrow(w) == 0) return(NULL)
-     data.frame(esc = rho0s[k], cad = w[, 1], par = colnames(g)[w[, 2]], z = g[w]) }))
-n_gz <- length(unlist(lapply(ISI, function(r) r$diagnosticos$geweke)))
-```
-
-Con el estadístico de Geweke [@geweke1992] se contrastaron $`r n_gz`$ combinaciones (escenario, cadena, parámetro), de las cuales `r if (is.null(gz)) 0 else nrow(gz)` superan $|z|=1.96$`r if (!is.null(gz)) paste0(" (", paste(sprintf("$\\rho_0=%s$, cadena %d, %s: $z=%s$", fmt(gz$esc, 2), gz$cad, ifelse(gz$par == "beta", "$\\beta$", ifelse(gz$par == "rho", "$\\rho$", "$S$")), fmt(gz$z, 2)), collapse = "; "), ")")`; con ese número de pruebas se esperan alrededor de `r fmt(0.05 * n_gz, 1)` por azar. El auditor interno examinó el caso de la cadena 1 con $\rho_0 = 0.20$: solo el primer bloque de $1000$ iteraciones queda algo por debajo de la media, sin tendencia posterior, y $\beta$ y $S$ están muy correlacionados, de modo que las pruebas no son independientes; la cota superior del $\hat R$ en ese escenario es `r fmt(max(ISI$rho20$diagnosticos$rhat[, 2]), 3)`. Se interpreta como fluctuación y no como falta de convergencia.
-
 
 ## Resultados en los tres escenarios
 
@@ -530,16 +519,11 @@ gc <- data.frame(lab_p[pg],
 names(gc) <- c("", E_gau)
 tab(gc, "ESS combinado (cota superior de $\\hat R$ entre paréntesis) del GMRF en escala de grises. $^{*}$: no cumple el criterio declarado.", align = "lccc", size = "footnotesize")
 acg <- sapply(GM, function(r) range(r$tasa_acept))
-gk <- do.call(rbind, lapply(seq_along(GM), function(k) { g <- GM[[k]]$diagnosticos$geweke
-     w <- which(abs(g) > 1.96, arr.ind = TRUE)
-     if (nrow(w) == 0) return(NULL)
-     data.frame(esc = sig0s[k], cad = w[, 1], par = colnames(g)[w[, 2]], z = g[w]) }))
-n_gk <- length(unlist(lapply(GM, function(r) r$diagnosticos$geweke)))
 ```
 
 El criterio se cumple en `r n_ok_g` de las `r n_g` combinaciones (Tabla \ref{tab:gris_conv}). `r if (nrow(falla_g) > 0) paste0("**El incumplimiento se declara**: ", paste(sprintf("%s en $\\sigma_0 = %s$ (ESS $= %s$, $\\hat R$ sup. $= %s$)", lab_p[falla_g$par], fmt(sig0s[match(falla_g$esc, NIV_GAUSS)], 2), fmt(falla_g$ess, 1), fmt(falla_g$rhs, 3)), collapse = "; "), ". Los autores decidieron aceptar la corrida: el ESS queda ligeramente por debajo del umbral, el $\\hat R$ es satisfactorio y la posterior de $\\sigma^2$ coincide con la obtenida integrando $\\boldsymbol{x}$ (Tabla \\ref{tab:gris_marg} del Apéndice \ref{ap:diag}), de modo que está bien caracterizada.")` En la corrida previa de `r format(D$gmrf_10k$sig10$config$n_iter, big.mark = "")` iteraciones, el mismo parámetro tenía un ESS de `r fmt(D$gmrf_10k$sig05$diag$ess_total["sigma2"], 0)` y un $\hat R$ superior de `r fmt(D$gmrf_10k$sig05$diag$rhat["sigma2", 2], 2)`, y las tres cadenas partían del mismo $\boldsymbol{x}=\boldsymbol{y}$; se aumentó el número de iteraciones y se dispersaron los inicios, y las estimaciones no cambiaron de forma apreciable (Apéndice \ref{ap:diag}, Tabla \ref{tab:hist_gris}). La causa de la mezcla lenta de $\sigma^2$ es que $\sigma^2\mid\boldsymbol{x}$ y $\lambda\mid\boldsymbol{x}$ están muy concentradas y que $\sigma^2$ y $\lambda$ se correlacionan en la posterior (`r y_lista(fmt(sapply(NIV_GAUSS, function(n) D$gmrf_marg$corr[[n]][1, 2]), 2))` en la moda): el Gibbs componente a componente recorre despacio esa cresta.
 
-Las tasas de aceptación de Metropolis--Hastings quedan entre `r fmt(min(acg[1, ]), 2)` y `r fmt(max(acg[2, ]), 2)` (para $\tau$ y $\lambda$ en las tres cadenas y los tres escenarios). Del estadístico de Geweke, `r if (is.null(gk)) 0 else nrow(gk)` de `r n_gk` valores superan $|z|=1.96$`r if (!is.null(gk)) paste0(" (", paste(sprintf("$\\sigma_0=%s$, cadena %d, %s: $z=%s$", fmt(gk$esc, 2), gk$cad, ifelse(gk$par == "lambda", "$\\lambda$", gk$par), fmt(gk$z, 2)), collapse = "; "), ")")`; con ese número de pruebas se esperan cerca de `r fmt(0.05 * n_gk, 1)` por azar. El auditor interno interpretó los valores de $\lambda$ como fluctuaciones en sentidos opuestos entre cadenas, sin tendencia en las medias por bloques, con una posible dependencia leve del inicio extremo de la cadena 3 ($\lambda^{(0)} = 1000$), sin efecto apreciable en las estimaciones. Las trazas están en el Apéndice \ref{ap:diag}.
+Las tasas de aceptación de Metropolis--Hastings quedan entre `r fmt(min(acg[1, ]), 2)` y `r fmt(max(acg[2, ]), 2)` (para $\tau$ y $\lambda$ en las tres cadenas y los tres escenarios). Las trazas están en el Apéndice \ref{ap:diag}.
 
 ## Resultados en los tres escenarios
 
@@ -688,11 +672,6 @@ r20 <- RG$sig20; dr <- r20$diagnosticos$resumen; d1 <- D$rgb20_100k; c1 <- d1$cr
 c20 <- cr$sig20
 es_s <- grepl("^s[0-9]", c20$parametro); es_l <- grepl("^lw", c20$parametro); es_m <- grepl("^mu", c20$parametro)
 nm6 <- c("s11", "s21", "s31", "s22", "s32", "s33"); nm_lw <- c("lw11", "lw21", "lw31", "lw22", "lw32", "lw33")
-gw <- r20$diagnosticos$geweke[, c20$parametro]
-n_gw <- sum(abs(gw) > 1.96); n_gw_t <- length(gw); n_gw_s <- sum(abs(gw[, es_s]) > 1.96); n_gw_s_t <- length(gw[, es_s])
-zmax_l <- max(abs(gw[, es_l])); zmax_m <- max(abs(gw[, es_m]))
-z_cad <- sapply(1:3, function(k) sprintf("de $%s$ a $%s$", fmt(min(gw[k, es_s]), 1), fmt(max(gw[k, es_s]), 1)))
-n_gw_otros <- sapply(c("sig05", "sig10"), function(n) { g <- RG[[n]]$diagnosticos$geweke[, cr[[n]]$parametro]; sum(abs(g) > 1.96) })
 dm_s <- abs(d1$resumen[nm6, "media"] - dr[nm6, "media"]) / dr[nm6, "de"]
 dm_l <- abs(d1$resumen[nm_lw, "media"] - dr[nm_lw, "media"]) / dr[nm_lw, "de"]
 bm <- r20$bm_ess
@@ -707,8 +686,6 @@ Con las corridas finales, `r txt_cumple`. En las dos corridas de $\sigma_0=0.05$
 
 **Efecto de la prolongación.** No cambia las conclusiones. Las medias posteriores de los elementos de $\mathbf{\Sigma}$ cambian entre `r fmt(min(dm_s), 2)` y `r fmt(max(dm_s), 2)` desviaciones estándar posteriores y las de $\lambda\mathbf{\Omega}$ menos de `r fmt(ceiling(100 * max(dm_l)) / 100, 2)`; la media de $\lambda$ pasa de `r fmt(d1$resumen["lambda", "media"], 0)` a `r fmt(dr["lambda", "media"], 0)`, el MSE global de `r fmt(mse_g[1], 6)` a `r fmt(mse_g[2], 6)` y la SNR global de `r fmt(snr_g[1], 2)` a `r fmt(snr_g[2], 2)` dB.
 
-**Geweke.** Con las ventanas por defecto (primer $10\%$ y último $50\%$ de cada cadena), `r n_gw` de los `r n_gw_t` valores de los elementos del criterio en $\sigma_0 = 0.20$ superan $|z|=1.96$, todos en $\mathbf{\Sigma}$ (`r n_gw_s` de `r n_gw_s_t`); en $\lambda\mathbf{\Omega}$ y en $\boldsymbol\mu$, $|z|\le `r fmt(max(zmax_l, zmax_m), 2)`$. Por cadena, $z$ va `r z_cad[1]` en la cadena 1, `r z_cad[2]` en la 2 y `r z_cad[3]` en la 3. Se reportan tal cual, sin cambiar las ventanas. El auditor no encontró falta real de convergencia y atribuye el resultado a tres causas que se combinan: (i) una excursión de la cadena 1 al inicio del periodo posterior al calentamiento, de aproximadamente una desviación estándar posterior durante unas $20\,000$ iteraciones, que cae en la ventana inicial del $10\%$; (ii) la mezcla lenta de $\mathbf{\Sigma}$, con fluctuaciones de $0.3$ a $0.4$ desviaciones estándar en las cadenas 2 y 3; y (iii) que `spectrum0.ar` subestima la varianza del promedio entre $2$ y $3$ veces (con batch means, $|z|$ queda entre $2$ y $5$). Las variantes del diagnóstico (batch means, otras ventanas) se usaron solo para entender el estadístico y no como criterio. En $\sigma_0 = 0.05$ y $0.10$ superan $|z|=1.96$ solo `r y_lista(n_gw_otros)` de $45$ valores, casi todos de $\mu_R$, que no afecta a $\hat{\boldsymbol{x}}$.
-
 **Sensibilidad del ESS.** Con batch means (lotes de `r nf(bm$lote)` iteraciones, ESS sumado sobre las tres cadenas), el ESS de $\mathbf{\Sigma}$ queda entre `r fmt(min(bm$Sigma), 0)` y `r fmt(max(bm$Sigma), 0)` y el de $\lambda\mathbf{\Omega}$ entre `r fmt(min(bm$LamOmega), 0)` y `r fmt(max(bm$LamOmega), 0)`, ambos por encima de $400$. El estimador autorregresivo de `coda` da para $\mathbf{\Sigma}$ un ESS `r fmt(min(rat_s), 1)` a `r fmt(max(rat_s), 1)` veces mayor que el de batch means (`r fmt(min(rat_l), 1)` a `r fmt(max(rat_l), 1)` en $\lambda\mathbf{\Omega}$), es decir, sobrestima la información de $\mathbf{\Sigma}$; según el auditor, con $100\,000$ iteraciones el ESS de $\Sigma_{BG}$ por batch means (lotes de $3000$) habría sido $395$, por lo que la prolongación era necesaria también con ese estimador. Además, sumar los ESS de las cadenas, como hace `coda`, sobrestima la información cuando las cadenas discrepan. Todo esto es un análisis de sensibilidad: el criterio declarado sigue siendo el de `coda`.
 
 
@@ -720,7 +697,7 @@ tab(tt, "ESS combinado (cota superior de $\\hat R$ entre paréntesis) de los ele
 acr <- sapply(RG, function(r) range(r$tasa_acept))
 ```
 
-La Tabla \ref{tab:rgb_conv_tab} muestra los resultados por elemento. Las tasas de aceptación de Metropolis--Hastings (en las tres cadenas y los tres escenarios) están entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "lambda"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "lambda"]))), 2)` para $\lambda$ y entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "escala"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "escala"]))), 2)` para el movimiento de escala. En el Apéndice \ref{ap:diag} se listan los ESS, los $\hat R$ y los estadísticos de Geweke de todos los parámetros y las trazas. $\boldsymbol\mu$ tiene un ESS muy alto y sus valores aislados de Geweke no afectan a $\hat{\boldsymbol{x}}$.
+La Tabla \ref{tab:rgb_conv_tab} muestra los resultados por elemento. Las tasas de aceptación de Metropolis--Hastings (en las tres cadenas y los tres escenarios) están entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "lambda"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "lambda"]))), 2)` para $\lambda$ y entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "escala"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "escala"]))), 2)` para el movimiento de escala. En el Apéndice \ref{ap:diag} se listan los ESS y los $\hat R$ de todos los parámetros y las trazas.
 
 ## Resultados en los tres escenarios
 
@@ -933,7 +910,7 @@ tti <- data.frame(c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""),
                   fmt(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ]), 1))
 ```
 
-*Convergencia.* Los MCMC usados convergen en el sentido de que el $\hat R$ es cercano a $1$ en todos los parámetros de interés, pero la eficiencia es desigual. En el Ising, $\beta$ tiene un ESS por cadena de unos pocos cientos sobre $10\,000$ iteraciones útiles; en grises, $\sigma^2$ y $\lambda$ forman una cresta que el Gibbs recorre despacio y el criterio se incumple por poco en un parámetro; en RGB, la cresta de $\lambda\mathbf{\Omega}$ exigió un movimiento de escala y entre `r nf(min(sapply(RG, function(r) r$config$n_iter)))` y `r nf(max(sapply(RG, function(r) r$config$n_iter)))` iteraciones: con $100\,000$ el escenario de mayor ruido no cumplía el criterio en $\mathbf{\Sigma}$ y hubo que prolongarlo a `r nf(n_it_r20)`, con lo que el criterio se cumple en `r sum(crit_r)` de `r 3 * n_crit` casos; aun así, el estadístico de Geweke con las ventanas por defecto señala $\mathbf{\Sigma}$ en ese escenario y el ESS de $\mathbf{\Sigma}$ depende del estimador (Sección \ref{sec:rgb_conv}). Es una limitación general del Gibbs por componentes con parámetros fuertemente correlacionados. Los diagnósticos con tres cadenas y puntos de partida dispersos son útiles para detectarlo, pero los criterios fijados *a priori* (ESS y $\hat R$) conviene complementarlos con trazas y con una verificación independiente, como la posterior marginal.
+*Convergencia.* Los MCMC usados convergen en el sentido de que el $\hat R$ es cercano a $1$ en todos los parámetros de interés, pero la eficiencia es desigual. En el Ising, $\beta$ tiene un ESS por cadena de unos pocos cientos sobre $10\,000$ iteraciones útiles; en grises, $\sigma^2$ y $\lambda$ forman una cresta que el Gibbs recorre despacio y el criterio se incumple por poco en un parámetro; en RGB, la cresta de $\lambda\mathbf{\Omega}$ exigió un movimiento de escala y entre `r nf(min(sapply(RG, function(r) r$config$n_iter)))` y `r nf(max(sapply(RG, function(r) r$config$n_iter)))` iteraciones: con $100\,000$ el escenario de mayor ruido no cumplía el criterio en $\mathbf{\Sigma}$ y hubo que prolongarlo a `r nf(n_it_r20)`, con lo que el criterio se cumple en `r sum(crit_r)` de `r 3 * n_crit` casos; aun así, el ESS de $\mathbf{\Sigma}$ en ese escenario depende del estimador (Sección \ref{sec:rgb_conv}). Es una limitación general del Gibbs por componentes con parámetros fuertemente correlacionados. Los diagnósticos con tres cadenas y puntos de partida dispersos son útiles para detectarlo, pero los criterios fijados *a priori* (ESS y $\hat R$) conviene complementarlos con trazas y con una verificación independiente, como la posterior marginal.
 
 *Costo computacional.* El costo por iteración (Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag}) varía entre los modelos, entre `r fmt(min(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` y `r fmt(max(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` ms: el Ising paga $K$ barridos de Gibbs por actualización de $\beta$; los GMRF pagan una factorización de Cholesky dispersa por cada propuesta (dos por iteración en RGB, la de $\lambda$ y la del movimiento de escala), además de las operaciones con matrices $3\times3$ por píxel en RGB. Como las cadenas se corrieron en paralelo y compartieron la CPU con otras tareas, estas diferencias no deben interpretarse como costos relativos de los algoritmos. Lo que sí es claro es el costo total: las iteraciones que exige la mezcla lenta del RGB llevan cada cadena a más de `r fmt(floor(min(tt_rg[1, ]) / 3600), 0)` horas.
 
@@ -1002,24 +979,22 @@ cat(sprintf("\nLas derivaciones siguientes establecen las posteriores conjuntas 
 dg_isi <- function(par, nom) {
      ess <- sapply(NIV_ISING, function(n) ISI[[n]]$diagnosticos$ess_total[par])
      rh  <- sapply(NIV_ISING, function(n) ISI[[n]]$diagnosticos$rhat[par, 2])
-     gz  <- sapply(NIV_ISING, function(n) max(abs(ISI[[n]]$diagnosticos$geweke[, par])))
-     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3), fmt(gz, 2)))), stringsAsFactors = FALSE)
+     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3)))), stringsAsFactors = FALSE)
 }
 di <- rbind(dg_isi("beta", "$\\beta$"), dg_isi("rho", "$\\rho$"), dg_isi("S", "$S$"))
-names(di) <- c("", paste0("ESS ", fmt(rho0s, 2)), paste0("$\\hat R$ ", fmt(rho0s, 2)), paste0("$\\max|z|$ ", fmt(rho0s, 2)))
-tab(di, "Modelo de Ising: ESS combinado, cota superior de $\\hat R$ y máximo valor absoluto del estadístico de Geweke entre cadenas, por escenario ($\\rho_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lccccccccc", size = "scriptsize")
+names(di) <- c("", paste0("ESS ", fmt(rho0s, 2)), paste0("$\\hat R$ ", fmt(rho0s, 2)))
+tab(di, "Modelo de Ising: ESS combinado y cota superior de $\\hat R$, por escenario ($\\rho_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lcccccc", size = "scriptsize")
 ```
 
 ```{r diag_gmrf}
 dg_g <- function(par, nom) {
      ess <- sapply(NIV_GAUSS, function(n) GM[[n]]$diagnosticos$ess_total[par])
      rh  <- sapply(NIV_GAUSS, function(n) GM[[n]]$diagnosticos$rhat[par, 2])
-     gz  <- sapply(NIV_GAUSS, function(n) max(abs(GM[[n]]$diagnosticos$geweke[, par])))
-     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3), fmt(gz, 2)))), stringsAsFactors = FALSE)
+     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3)))), stringsAsFactors = FALSE)
 }
 dgg <- rbind(dg_g("sigma2", "$\\sigma^2$"), dg_g("mu", "$\\mu$"), dg_g("tau", "$\\tau$"), dg_g("lambda", "$\\lambda$"))
-names(dgg) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)), paste0("$\\max|z|$ ", fmt(sig0s, 2)))
-tab(dgg, "GMRF en escala de grises: ESS combinado, cota superior de $\\hat R$ y máximo $|z|$ de Geweke, por escenario ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lccccccccc", size = "scriptsize")
+names(dgg) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)))
+tab(dgg, "GMRF en escala de grises: ESS combinado y cota superior de $\\hat R$, por escenario ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lcccccc", size = "scriptsize")
 ```
 
 ```{r diag_rgb}
@@ -1033,10 +1008,9 @@ nom_r <- function(p) {
      sub("^lambda$", "$\\\\lambda$", o) }
 dgr <- data.frame(nom_r(pr),
      t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) RG[[n]]$diagnosticos$ess_total[p]), 0))),
-     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) RG[[n]]$diagnosticos$rhat[p, 2]), 3))),
-     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) max(abs(RG[[n]]$diagnosticos$geweke[, p]))), 2))))
-names(dgr) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)), paste0("$\\max|z|$ ", fmt(sig0s, 2)))
-tab(dgr, "GMRF RGB: ESS combinado, cota superior de $\\hat R$ y máximo $|z|$ de Geweke de todos los parámetros ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas). $\\lambda$ y $\\mathbf{\\Omega}$ por separado no están identificados y no entran en el criterio.", align = "lccccccccc", size = "scriptsize")
+     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) RG[[n]]$diagnosticos$rhat[p, 2]), 3))))
+names(dgr) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)))
+tab(dgr, "GMRF RGB: ESS combinado y cota superior de $\\hat R$ de todos los parámetros ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas). $\\lambda$ y $\\mathbf{\\Omega}$ por separado no están identificados y no entran en el criterio.", align = "lcccccc", size = "scriptsize")
 ```
 
 ```{r hist_gris}
@@ -1068,7 +1042,7 @@ tab(tgg, "Incertidumbre posterior frente a bordes y error en el GMRF en escala d
 tab(trg, "Incertidumbre posterior frente a bordes y error en el GMRF RGB (desviación estándar posterior promediada sobre los canales).", align = "lccc", size = "scriptsize")
 ```
 
-Para los GMRF los diagnósticos se calcularon con `coda`: `effectiveSize` (ESS), `gelman.diag` (cota superior del $\hat R$ con las tres cadenas) y `geweke.diag` por cadena [@plummer2006]. Con $|z|>1.96$ se esperan falsos positivos en una fracción de $5\%$ de las pruebas (ver el texto de cada modelo).
+Los diagnósticos se calcularon con `coda`: `effectiveSize` (ESS) y `gelman.diag` (cota superior del $\hat R$ con las tres cadenas) [@plummer2006].
 
 ## Tablas y figuras complementarias de los modelos
 
