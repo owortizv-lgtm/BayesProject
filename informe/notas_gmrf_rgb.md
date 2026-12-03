@@ -12,7 +12,7 @@ Fuentes: `output/rgb_sig05.rds` y `output/rgb_sig10.rds` (100k), `output/rgb_sig
   - Ω ~ W_3(4, I), en la parametrización de escala (E[Ω] = νS, como `rWishart`).
   - λ ~ G(1, 1e-4) (tasa). λ mide la suavidad relativa a Ω, sin un τ separado, por eso se esperan valores ≫ 1.
 - Muestreo:
-  - Lo que exige el enunciado: Gibbs por tablero de ajedrez (Rcpp) para X_i ~ N_3(μ_i*, Σ_i*); Gibbs para Σ (IW_3), μ (N_3) y Ω (W_3); MH en escala log para λ, con jacobiano.
+  - Lo que exige el enunciado: Gibbs por tablero de ajedrez (vectorizado en R) para X_i ~ N_3(μ_i*, Σ_i*); Gibbs para Σ (IW_3), μ (N_3) y Ω (W_3); MH en escala log para λ, con jacobiano.
   - Además, un **movimiento de escala exacto** (λ, Ω) → (λe^ε, e^{−ε}Ω) (Liu y Sabatti, 2000), aprobado por los autores. Hace falta porque λ y Ω solo se identifican a través de λΩ: la cresta λΩ ≈ constante hace que el Gibbs más el MH de λ se muevan muy lento.
   - Pasos adaptados solo durante el calentamiento.
 - log|I_P + λL|: Cholesky disperso que reutiliza la factorización simbólica (`Matrix::update`). No hubo fallos de Cholesky.
@@ -29,7 +29,7 @@ Fuentes: `output/rgb_sig05.rds` y `output/rgb_sig10.rds` (100k), `output/rgb_sig
 ## 2a. ACTUALIZACIÓN: σ0 = 0.20 prolongado a 300 000 iteraciones (autores, 2026-11-28; auditado: APROBADO CON OBSERVACIONES)
 - Con 100k el criterio fallaba en Σ (abajo). Se prolongó a 300 000 iteraciones sin cambiar nada más: el mismo burn, semillas, previas, inicios y criterio.
   - Las primeras 100 000 iteraciones son `identical` a las de la corrida anterior (`output/rgb_sig20_n100k.rds`).
-  - sig05 y sig10 siguen con 100k (`n_iter` por escenario en `99_ejecutar.R`).
+  - sig05 y sig10 siguen con 100k (`n_iter` por escenario en `30_ejecutar.R`).
 - **El criterio se cumple 15/15:**
   - Σ: ESS 2082–6897, R-hat sup. ≤ 1.0066.
   - λΩ: ESS 1443–2872, R-hat sup. ≤ 1.0013.
@@ -109,13 +109,13 @@ Fuentes: `output/rgb_sig05.rds` y `output/rgb_sig10.rds` (100k), `output/rgb_sig
   - El panel central reproduce el MSE de X̂ del MCMC (0.004313).
   - Corrección aplicada respecto de la versión anterior, que usaba λ̄·Ω̄, fuera de la cresta. El MSE con 10λ̂ es un poco menor, pero es solo ilustrativo: **no se usa para elegir nada**, porque usarlo así sería una fuga de la verdad.
 
-## 5. MCMC frente a la verosimilitud marginal (`94_verificar_marginal_rgb.R`)
+## 5. MCMC frente a la verosimilitud marginal (`43_verificar_marginal_rgb.R`)
 - **σ0 = 0.05 y 0.10:** BFGS converge. En la moda, todos los elementos de Σ, λΩ (diagonal y fuera de ella) y μ caen dentro del IC 95 % del MCMC.
   - La moda de λ (11 686 y 8 402) está dentro del IC, por encima de la media. Es esperable con una posterior asimétrica y una moda sin jacobiano.
 - **σ0 = 0.20:** BFGS no converge (código 1, maxit = 25). La validación se limita a Σ, μ y λΩ, que caen dentro del IC 95 %. Declararlo.
 - **Conclusión:** la subestimación del ruido y las correlaciones negativas de Σ también aparecen con X integrado, así que son una propiedad del modelo y no un artefacto del MCMC.
 
-## 6. Incertidumbre (`93_incertidumbre.R`)
+## 6. Incertidumbre (`40_incertidumbre.R`)
 | | u media (DE posterior promedio de los 3 canales) | Spearman(u, \|error\|) | Cobertura IC 95 % | Cobertura borde / no borde |
 |:--|:--|:--|:--|:--|
 | σ0 = 0.05 | 0.0181 | 0.18 | 0.638 | 0.627 / 0.648 |
@@ -143,6 +143,6 @@ Fuentes: `output/rgb_sig05.rds` y `output/rgb_sig10.rds` (100k), `output/rgb_sig
   - Ningún IC 95 % de Σ cubre σ0²I_3, en ningún escenario (0 de 6 elementos en cada uno). Comparar σ̂ con σ0 explícitamente.
   - No presentar como calibrada la cobertura por píxel (64–70 %).
   - No proponer 10·λ̂.
-- Opcional (menor): añadir a la firma del checkpoint el md5 de `src/gmrf_rgb.cpp` y c(M, N). Comprobar el valor de retorno de `file.rename`.
+- Opcional (menor): añadir a la firma del checkpoint el md5 de `04_gmrf_rgb.R` y c(M, N). Comprobar el valor de retorno de `file.rename`.
 - Opcional: comparar los autovectores de Σ con (λΩ)⁻¹, y una prueba sintética con permutación de canales.
 - `.gitignore`: `output/ckpt/` no queda cubierto por `output/*.rds` (hoy la carpeta no existe).

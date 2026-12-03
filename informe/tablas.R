@@ -165,7 +165,7 @@ cargar_originales <- function() {
 
 # Bordes (verdad, solo evaluación): pixel con algún vecino cuyo valor difiere ----------
 # umbral = 0 para la imagen binaria (cualquier cambio de estado); 0.1 para grises y RGB
-# (como en 93_incertidumbre.R, borde (b))
+# (como en 40_incertidumbre.R, borde (b))
 mascara_borde <- function(x0, aristas, P, umbral) {
      z <- as.matrix(x0)
      d <- apply(z, 2, function(zk) abs(zk[aristas[, 1]] - zk[aristas[, 2]]))

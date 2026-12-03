@@ -1,5 +1,5 @@
 # Píxeles con mayor incertidumbre posterior (Discusión de caso.Rmd) ----------
-# Uso: Rscript 93_incertidumbre.R (desde la raíz). No corre MCMC: solo lee
+# Uso: Rscript 40_incertidumbre.R (desde la raíz). No corre MCMC: solo lee
 # output/ising_rho*.rds, output/gmrf_sig*.rds y, si ya existen los tres,
 # output/rgb_sig*.rds.
 # Incertidumbre por píxel:

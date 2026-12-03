@@ -165,7 +165,7 @@ El documento se organiza así. La Sección \ref{sec:datos} describe el grafo, la
 
 ## Grafo de vecindad y matriz Laplaciana
 
-Una imagen de $M\times N$ píxeles se representa con un grafo cuyos $P = MN$ vértices son los píxeles y cuyas aristas conectan píxeles que comparten un lado (cuatro vecinos). Los píxeles se ordenan por columnas (`as.vector`), de modo que el píxel $(i,j)$ ocupa la posición $i + (j-1)M$, tanto en `R` como en `C++`. Con $\mathbf{A}$ la matriz de adyacencia, $\mathbf{D} = \operatorname{diag}(d_1,\dots,d_P)$ la matriz de grados y $\mathbf{L} = \mathbf{D} - \mathbf{A}$ la Laplaciana, las tres se construyen como matrices dispersas (`Matrix::dgCMatrix`). Para $128\times128$ se tienen $P = `r P`$ vértices y `r n_ar` aristas, y $\mathbf{L}$ tiene `r Matrix::nnzero(G$L)` entradas no nulas (de $`r P`^2$ posibles). La Tabla \ref{tab:grafo} del Apéndice \ref{ap:diag} verifica los grados esperados: cuatro esquinas con dos vecinos, los píxeles de borde con tres y los interiores con cuatro. Además se comprobó que $\mathbf{A}$ coincide con una construcción independiente mediante sumas de Kronecker, que es simétrica y binaria, que $\mathbf{L}\boldsymbol{1} = \boldsymbol{0}$ y que los autovalores de $\mathbf{L}$ coinciden con los de la fórmula analítica en una malla pequeña.
+Una imagen de $M\times N$ píxeles se representa con un grafo cuyos $P = MN$ vértices son los píxeles y cuyas aristas conectan píxeles que comparten un lado (cuatro vecinos). Los píxeles se ordenan por columnas (`as.vector`), de modo que el píxel $(i,j)$ ocupa la posición $i + (j-1)M$, en todo el código. Con $\mathbf{A}$ la matriz de adyacencia, $\mathbf{D} = \operatorname{diag}(d_1,\dots,d_P)$ la matriz de grados y $\mathbf{L} = \mathbf{D} - \mathbf{A}$ la Laplaciana, las tres se construyen como matrices dispersas (`Matrix::dgCMatrix`). Para $128\times128$ se tienen $P = `r P`$ vértices y `r n_ar` aristas, y $\mathbf{L}$ tiene `r Matrix::nnzero(G$L)` entradas no nulas (de $`r P`^2$ posibles). La Tabla \ref{tab:grafo} del Apéndice \ref{ap:diag} verifica los grados esperados: cuatro esquinas con dos vecinos, los píxeles de borde con tres y los interiores con cuatro. Además se comprobó que $\mathbf{A}$ coincide con una construcción independiente mediante sumas de Kronecker, que es simétrica y binaria, que $\mathbf{L}\boldsymbol{1} = \boldsymbol{0}$ y que los autovalores de $\mathbf{L}$ coinciden con los de la fórmula analítica en una malla pequeña.
 
 
 La imagen RGB se guarda como una matriz $P\times3$ cuyas columnas son los canales R, G y B, con el mismo orden de píxeles; la reconstrucción a arreglo $M\times N\times3$ se verificó como inversa exacta. Para la precisión $\mathbf{Q} = (\mathbf{I}_P + \lambda\mathbf{L})\otimes\mathbf{\Omega}$ de la formulación del Apéndice \ref{ap:derivaciones} (que apila las tres componentes por píxel), el código apila por canal, lo que equivale a $\mathbf{\Omega}\otimes(\mathbf{I}_P + \lambda\mathbf{L})$ por una permutación de las coordenadas. El determinante y la forma cuadrática no cambian, y la factorización dispersa solo opera sobre la matriz $P\times P$.
@@ -276,7 +276,7 @@ Tres de las afirmaciones anteriores se apoyan en resultados de este trabajo y no
 
 ## Algoritmo
 
-El Algoritmo \ref{alg:ising} resume el muestreador. La actualización de los píxeles usa el tablero de ajedrez: los píxeles de un mismo color no son vecinos, de modo que se actualizan simultáneamente (implementación en `Rcpp`). La imagen auxiliar $\boldsymbol{x}^*$ se inicia en el $\boldsymbol{x}$ vigente y recibe $K$ barridos con parámetro $\beta^*$ y sin usar $\boldsymbol{y}$, siguiendo el esquema de doble Metropolis--Hastings de @liang2010.
+El Algoritmo \ref{alg:ising} resume el muestreador. La actualización de los píxeles usa el tablero de ajedrez: los píxeles de un mismo color no son vecinos, de modo que se actualizan simultáneamente, con operaciones vectorizadas en `R`. La imagen auxiliar $\boldsymbol{x}^*$ se inicia en el $\boldsymbol{x}$ vigente y recibe $K$ barridos con parámetro $\beta^*$ y sin usar $\boldsymbol{y}$, siguiendo el esquema de doble Metropolis--Hastings de @liang2010.
 
 \begin{algorithm}[H]
 \caption{Gibbs por tablero de ajedrez y algoritmo de intercambio aproximado para el modelo de Ising.}\label{alg:ising}
@@ -853,7 +853,7 @@ knitr::include_graphics(f_fig("calibracion_ic.png"))
 
 ## Prueba con datos sintéticos {#sec:sint}
 
-Para separar si la subestimación de $\sigma$ y la cobertura baja vienen del código o de la previa (una imagen real no es una realización de un GMRF) se diseñó una prueba con datos sintéticos del GMRF en escala de grises (`92_sintetico_gmrf.R`; auditada). El diseño: $\boldsymbol{x}\sim\mathsf{N}(\mu_0\boldsymbol{1},\mathbf{Q}^{-1})$ con $\tau_0=$ `r sci(D$sintetico$theta0["tau"], 2)`, $\lambda_0=`r fmt(D$sintetico$theta0["lambda"], 2)`$ y $\mu_0=`r fmt(D$sintetico$theta0["mu"], 3)`$, iguales a las medias posteriores del ajuste a $\boldsymbol{y}$ con $\sigma_0 = 0.10$ (no usan la imagen original); semilla de $\boldsymbol{x}$ `r D$sintetico$config$seed_x` y ruido con $\sigma_0\in\{0.05,0.10,0.20\}$ (semillas `r y_lista(D$sintetico$escenarios$seed_ruido)`); el mismo MCMC, con las mismas previas, inicios y número de iteraciones que en la corrida principal; y evaluación frente al $\boldsymbol{x}$ sintético. La simulación por Cholesky se verificó con `r D$sintetico$config$n_verif` réplicas frente a $\operatorname{diag}(\mathbf{Q}^{-1})$.
+Para separar si la subestimación de $\sigma$ y la cobertura baja vienen del código o de la previa (una imagen real no es una realización de un GMRF) se diseñó una prueba con datos sintéticos del GMRF en escala de grises (`41_sintetico_gmrf.R`; auditada). El diseño: $\boldsymbol{x}\sim\mathsf{N}(\mu_0\boldsymbol{1},\mathbf{Q}^{-1})$ con $\tau_0=$ `r sci(D$sintetico$theta0["tau"], 2)`, $\lambda_0=`r fmt(D$sintetico$theta0["lambda"], 2)`$ y $\mu_0=`r fmt(D$sintetico$theta0["mu"], 3)`$, iguales a las medias posteriores del ajuste a $\boldsymbol{y}$ con $\sigma_0 = 0.10$ (no usan la imagen original); semilla de $\boldsymbol{x}$ `r D$sintetico$config$seed_x` y ruido con $\sigma_0\in\{0.05,0.10,0.20\}$ (semillas `r y_lista(D$sintetico$escenarios$seed_ruido)`); el mismo MCMC, con las mismas previas, inicios y número de iteraciones que en la corrida principal; y evaluación frente al $\boldsymbol{x}$ sintético. La simulación por Cholesky se verificó con `r D$sintetico$config$n_verif` réplicas frente a $\operatorname{diag}(\mathbf{Q}^{-1})$.
 
 ```{r sint_vars, include = FALSE}
 ss <- D$sintetico; cc <- ss$comparacion
@@ -941,19 +941,19 @@ tti <- data.frame(c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""),
 
 # Reproducibilidad {#sec:repro}
 
-El código, las semillas y los resultados están en el repositorio del proyecto. Las funciones y scripts, por orden de dependencia, son:
+El código, las semillas y los resultados están en el repositorio del proyecto. Los scripts están numerados en orden de ejecución (la decena indica la etapa):
 
-* `00_exploracion.R`: exploración de las tres imágenes originales; `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización;
-* `02_ising.R`, `03_gmrf_grises.R` y `04_gmrf_rgb.R`: los tres MCMC (Gibbs en `Rcpp`, en `src/ising.cpp`, `src/gmrf.cpp` y `src/gmrf_rgb.cpp` [@eddelbuettel2011]) y las métricas;
-* `98_piloto_ising_K.R`, `97_piloto_gmrf.R` y `95_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
-* `99_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
-* `96_verificar_marginal_gmrf.R` y `94_verificar_marginal_rgb.R`: validaciones con la verosimilitud marginal;
-* `93_incertidumbre.R` y `92_sintetico_gmrf.R`: análisis de incertidumbre, calibración y prueba sintética;
+* `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización; `02_ising.R`, `03_gmrf_grises.R` y `04_gmrf_rgb.R`: los tres MCMC (barridos de Gibbs vectorizados por color del tablero, en `R` puro) y las métricas. Solo definen funciones;
+* `10_verificar_codigo.R`: verificación de los barridos y de los MCMC; `11_exploracion.R`: exploración de las tres imágenes originales;
+* `20_piloto_ising_K.R`, `21_piloto_gmrf.R` y `22_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
+* `30_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
+* `40_incertidumbre.R` y `41_sintetico_gmrf.R`: análisis de incertidumbre, calibración y prueba sintética;
+* `42_verificar_marginal_gmrf.R` y `43_verificar_marginal_rgb.R`: validaciones con la verosimilitud marginal;
 * `informe/informe.Rmd` y `informe/tablas.R`: este documento, que lee `output/*.rds` al renderizarse. `02_ising_experimento.R` fue una exploración previa y no se usa en los resultados.
 
 Se renderiza con `rmarkdown::render("informe/informe.Rmd")` desde la raíz del proyecto.
 
-Las semillas (Sección \ref{sec:datos}, Tabla \ref{tab:semillas}) están declaradas en `99_ejecutar.R`; cambiarlas equivaldría a otra realización del ruido. Cada función MCMC llama a `set.seed(seed)` al comienzo. El número de iteraciones es el de la Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag} y no es el mismo en todos los escenarios RGB: `r nf(RG$sig05$config$n_iter)` en $\sigma_0=0.05$ y $0.10$ y `r nf(RG$sig20$config$n_iter)` en $\sigma_0=0.20$ (las primeras `r nf(D$rgb20_100k$config$n_iter)` coinciden con el respaldo \texttt{rgb\_sig20\_n100k.rds}). Las cadenas del RGB tienen puntos de control cada $10\,000$ iteraciones con restauración del generador de números aleatorios, por lo que una corrida interrumpida reanuda y produce el mismo resultado. La información de la sesión de `R` con la que se corrieron los MCMC (`output/sessionInfo.txt`) es:
+Las semillas (Sección \ref{sec:datos}, Tabla \ref{tab:semillas}) están declaradas en `30_ejecutar.R`; cambiarlas equivaldría a otra realización del ruido. Cada función MCMC llama a `set.seed(seed)` al comienzo. El número de iteraciones es el de la Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag} y no es el mismo en todos los escenarios RGB: `r nf(RG$sig05$config$n_iter)` en $\sigma_0=0.05$ y $0.10$ y `r nf(RG$sig20$config$n_iter)` en $\sigma_0=0.20$ (las primeras `r nf(D$rgb20_100k$config$n_iter)` coinciden con el respaldo \texttt{rgb\_sig20\_n100k.rds}). Las cadenas del RGB tienen puntos de control cada $10\,000$ iteraciones con restauración del generador de números aleatorios, por lo que una corrida interrumpida reanuda y produce el mismo resultado. La información de la sesión de `R` con la que se corrieron los MCMC (`output/sessionInfo.txt`) es:
 
 ```{r sesion, results = "asis"}
 cat("\\begin{scriptsize}\\begin{verbatim}\n", paste(readLines(f_out("sessionInfo.txt"), warn = FALSE), collapse = "\n"), "\n\\end{verbatim}\\end{scriptsize}\n\n", sep = "")

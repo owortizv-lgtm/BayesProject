@@ -1,6 +1,6 @@
 # Ejecución de escenarios ----------
-# Uso: Rscript 99_ejecutar.R (desde la raíz del proyecto): corre todo.
-#      Rscript 99_ejecutar.R figuras: solo regenera las figuras del Ising desde
+# Uso: Rscript 30_ejecutar.R (desde la raíz del proyecto): corre todo.
+#      Rscript 30_ejecutar.R figuras: solo regenera las figuras del Ising desde
 #      output/ising_*.rds (sin MCMC).
 #      Modos gmrf / gmrf_figuras y rgb / rgb_figuras: ver cada sección.
 # Semillas de ruido DECLARADAS de antemano (una sola realización por escenario).
@@ -77,7 +77,7 @@ figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
 }
 
 # Ising: configuración ----------
-# K = 300: menor K que cumple el criterio declarado del piloto (98_piloto_ising_K.R,
+# K = 300: menor K que cumple el criterio declarado del piloto (20_piloto_ising_K.R,
 # rho0 = 0.10) frente al K siguiente (300 vs 1000). Con la grilla original
 # K = 10/30/100 ningún par lo cumplió; se amplió con K = 300 y K = 1000 sin usar x0
 # (resultados en output/ising_sensK*.rds). Las corridas con K = 100 se conservan
@@ -112,8 +112,8 @@ if ("figuras" %in% commandArgs(trailingOnly = TRUE)) {
 }
 
 # GMRF grises: configuración ----------
-# Uso: Rscript 99_ejecutar.R gmrf          -> solo GMRF grises (MCMC + figuras).
-#      Rscript 99_ejecutar.R gmrf_figuras  -> solo figuras GMRF desde output/gmrf_*.rds.
+# Uso: Rscript 30_ejecutar.R gmrf          -> solo GMRF grises (MCMC + figuras).
+#      Rscript 30_ejecutar.R gmrf_figuras  -> solo figuras GMRF desde output/gmrf_*.rds.
 #      Sin argumentos se corre todo (Ising y luego GMRF grises).
 # Semillas de ruido, previas, inicios y semillas MCMC DECLARADOS de antemano.
 # Criterio de convergencia DECLARADO antes de correr: para sigma2, mu, tau y lambda en
@@ -252,7 +252,7 @@ ejecutar_gmrf <- function(solo_figuras = FALSE) {
           tareas <- expand.grid(cad = seq_len(nrow(inicios_gmrf)),
                                 esc = seq_len(nrow(escenarios_gmrf)))
           t0 <- proc.time()[["elapsed"]]
-          ajustes <- parallel::mclapply(seq_len(nrow(tareas)), function(r) {
+          ajustes <- lapply_paralelo(seq_len(nrow(tareas)), function(r) {
                cad <- tareas$cad[r]; y_r <- ys[[tareas$esc[r]]]
                # x inicial (solo con y): cadena 3 = suavizado de y; demás = y
                x_ini <- if (cad == 3)
@@ -337,8 +337,8 @@ if (any(c("gmrf", "gmrf_figuras") %in% args_gmrf)) {
 }
 
 # GMRF RGB: configuración ----------
-# Uso: Rscript 99_ejecutar.R rgb          -> solo GMRF RGB (MCMC + métricas + figuras).
-#      Rscript 99_ejecutar.R rgb_figuras  -> solo figuras RGB desde output/rgb_*.rds.
+# Uso: Rscript 30_ejecutar.R rgb          -> solo GMRF RGB (MCMC + métricas + figuras).
+#      Rscript 30_ejecutar.R rgb_figuras  -> solo figuras RGB desde output/rgb_*.rds.
 # Semillas de ruido, previas, inicios y semillas MCMC DECLARADOS de antemano (no usan X0
 # ni sigma0). Previas: escala [0, 1]; lambda es suavidad relativa a Omega (sin tau
 # separado), por eso se esperan valores >> 1 y la previa G(1, 1e-4) (tasa) es difusa.
@@ -348,7 +348,7 @@ if (any(c("gmrf", "gmrf_figuras") %in% args_gmrf)) {
 # Criterio de convergencia DECLARADO (crit_rgb en 04_gmrf_rgb.R): ESS combinado >= 400 y
 # R-hat sup < 1.05 para los 6 elementos de lambda*Omega, los 6 de Sigma y los 3 de mu, en
 # los 3 escenarios; lambda y Omega por separado solo se reportan.
-# n_iter / burn (95_piloto_rgb.R, sigma0 = 0.05, una cadena, sin X0): peor ESS/iter de los
+# n_iter / burn (22_piloto_rgb.R, sigma0 = 0.05, una cadena, sin X0): peor ESS/iter de los
 # parámetros del criterio = s31 (~0.005) => ~26 000 iteraciones post-burn para ESS
 # combinado >= 400 con 3 cadenas; se usaron 33 000 post-burn, burn = 2000 (corrida
 # guardada como output/rgb_*_n35k.rds). En esa corrida (3 cadenas x 33 000 post-burn) el
@@ -366,7 +366,7 @@ source("04_gmrf_rgb.R")
 # nada más (burn, semillas, previas, inicios, pasos y ruido iguales; la adaptación termina
 # en el burn, así que las primeras 100 000 iteraciones coinciden con la corrida anterior).
 # La corrida de 100 000 se conserva en output/rgb_sig20_n100k.rds.
-# Uso: Rscript 99_ejecutar.R rgb sig20 -> MCMC solo de los niveles dados (los demás se
+# Uso: Rscript 30_ejecutar.R rgb sig20 -> MCMC solo de los niveles dados (los demás se
 # leen de output/rgb_<nivel>.rds para métricas y figuras).
 escenarios_rgb <- data.frame(nivel = c("sig05", "sig10", "sig20"),
                              sigma0 = c(0.05, 0.10, 0.20),
@@ -384,7 +384,7 @@ n_iter_rgb  <- escenarios_rgb$n_iter   # por escenario
 burn_rgb    <- 2000
 # Puntos de control: cada cadena guarda su estado completo (incluido el RNG) cada
 # cada_ckpt_rgb iteraciones en output/ckpt/rgb_<nivel>_cad<k>.rds. Si la corrida se corta
-# (reinicio, apagado), basta relanzar  Rscript 99_ejecutar.R rgb : cada cadena continúa desde
+# (reinicio, apagado), basta relanzar  Rscript 30_ejecutar.R rgb : cada cadena continúa desde
 # su último checkpoint compatible y el resultado es idéntico al de una corrida sin cortes
 # (validado en 16 x 16). Las cadenas ya terminadas dejan su resultado en el checkpoint
 # (completo = TRUE) y no se recalculan; los checkpoints de un escenario se borran después
@@ -534,7 +534,7 @@ ejecutar_rgb <- function(solo_figuras = FALSE, niveles_mcmc = escenarios_rgb$niv
           ruta_ckpt <- function(esc, cad)
                file.path(dir_ckpt_rgb, sprintf("rgb_%s_cad%d.rds", escenarios_rgb$nivel[esc], cad))
           t0 <- proc.time()[["elapsed"]]
-          ajustes <- parallel::mclapply(seq_len(nrow(tareas)), function(r) {
+          ajustes <- lapply_paralelo(seq_len(nrow(tareas)), function(r) {
                cad <- tareas$cad[r]; Y_r <- Ys[[tareas$esc[r]]]
                X_ini <- if (cad == 3)
                     media_condicional_rgb(Y = Y_r, g = g_rgb, Sigma = cov(Y_r),
@@ -631,7 +631,7 @@ if (any(c("rgb", "rgb_figuras") %in% args_rgb)) {
 }
 
 # Ising: MCMC por escenario ----------
-# Uso: Rscript 99_ejecutar.R ising [rho05 rho10 rho20] -> solo Ising (MCMC de los niveles
+# Uso: Rscript 30_ejecutar.R ising [rho05 rho10 rho20] -> solo Ising (MCMC de los niveles
 # dados, o de todos si no se dan; luego tabla de métricas, beta fijo y figuras).
 args_isi  <- commandArgs(trailingOnly = TRUE)
 niv_isi   <- intersect(args_isi, escenarios_ising$nivel)
@@ -641,7 +641,7 @@ for (s in which(escenarios_ising$nivel %in% niv_isi)) {
      ini <- inicios_isi; ini$rho_ini[1] <- esc$rho_ini_cad1   # inicios de este escenario
      y   <- contaminar_ising(x0 = x0_bin, rho0 = esc$rho0, seed = esc$seed_ruido)
      t0  <- proc.time()[["elapsed"]]
-     cadenas <- parallel::mclapply(seq_len(nrow(ini)), function(cad)
+     cadenas <- lapply_paralelo(seq_len(nrow(ini)), function(cad)
           mcmc_ising(y = y, g = g, n_iter = n_iter_isi, burn = burn_isi,
                      a_b = hiper_isi$a_b, b_b = hiper_isi$b_b,
                      a_r = hiper_isi$a_r, b_r = hiper_isi$b_r,

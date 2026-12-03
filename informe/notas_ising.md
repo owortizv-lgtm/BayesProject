@@ -10,13 +10,13 @@ Fuentes: `output/ising_rho{05,10,20}.rds`, `output/ising_metricas.rds`, `output/
 - Previas: β ~ G(2, 2) (tasa), ρ ~ Beta(1, 1) truncada en (0, ½).
 - 3 cadenas (seeds 1–3), β0 ∈ {0.3, 0.8, 1.2}, x inicial = y.
   - ρ_ini ∈ {0.25, 0.45} en las cadenas 2 y 3.
-  - En la cadena 1, ρ_ini = 0.06 para ρ0 = 0.05 y 0.05 para ρ0 = 0.10 y 0.20 (`rho_ini_cad1 = c(0.06, 0.05, 0.05)` en `99_ejecutar.R`).
+  - En la cadena 1, ρ_ini = 0.06 para ρ0 = 0.05 y 0.05 para ρ0 = 0.10 y 0.20 (`rho_ini_cad1 = c(0.06, 0.05, 0.05)` en `30_ejecutar.R`).
 - **Repetición de ρ0 = 0.05 con ρ_ini = 0.06 (2026-11-28; auditada y APROBADA):** el inicio original de 0.05 coincidía con ρ0, lo que contradice la regla 2.
   - Las cadenas 2 y 3 son bit a bit idénticas.
   - La cadena 1 difiere solo en RHO y S de las iteraciones 1–19. Desde la iteración 20 se acopla exactamente con la anterior: con números aleatorios comunes, ρ | x no depende del ρ previo.
   - Todo lo posterior al burn es idéntico a `output/ising_rho05_rhoini005.rds`.
   - **Para el informe:** presentarla como evidencia de insensibilidad al inicio, no como una corrida con resultados distintos.
-- Gibbs por tablero de ajedrez (Rcpp) para x; ρ por inversión de la Beta truncada (escala log); β por exchange aproximado.
+- Gibbs por tablero de ajedrez (vectorizado en R) para x; ρ por inversión de la Beta truncada (escala log); β por exchange aproximado.
 - δ adaptativo solo en el calentamiento (objetivo 20–40 %), fijo después; aceptación reportada post-calentamiento.
 - K = 300, n_iter = 12 000, burn = 2 000 (10 000 post-calentamiento por cadena).
 
@@ -47,7 +47,7 @@ Fuentes: `output/ising_rho{05,10,20}.rds`, `output/ising_metricas.rds`, `output/
 ## 4. Convergencia
 - Con el mismo criterio que los GMRF (ESS combinado ≥ 400 y cota superior de R-hat < 1.05), el Ising cumple en los 3 escenarios.
   - En ρ0 = 0.05: ESS de β, ρ y S = 1318, 3802 y 2227; cota superior de R-hat ≤ 1.013; Geweke |z| ≤ 1.40; aceptación del exchange 0.27–0.28.
-  - El auditor observa que `99_ejecutar.R` no declara explícitamente un criterio de convergencia para el Ising. **Pendiente:** escribirlo con la misma regla.
+  - El auditor observa que `30_ejecutar.R` no declara explícitamente un criterio de convergencia para el Ising. **Pendiente:** escribirlo con la misma regla.
 - burn = 2000 elegido porque con burn = 1000 una cadena tuvo Geweke alto (diagnóstico, no la verdad).
 - Geweke de la cadena 1, ρ0 = 0.20: |z| = 2.30 / 2.05 / 2.16 (β, ρ, S). Dictamen del auditor: **fluctuación, no falta de convergencia** — solo el primer bloque de 1000 iteraciones queda algo bajo; sin él z = 0.15; sin tendencia; β y S muy correlacionados (cor = 0.78), ~9 pruebas efectivas → P(algún |z| ≥ 2.3) ≈ 0.18; R-hat ≤ 1.003. Basta mencionarlo.
 

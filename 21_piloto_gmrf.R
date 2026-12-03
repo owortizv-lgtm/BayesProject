@@ -1,5 +1,5 @@
 # Piloto de iteraciones del GMRF en escala de grises ----------
-# Uso: Rscript 97_piloto_gmrf.R (desde la raíz del proyecto).
+# Uso: Rscript 21_piloto_gmrf.R (desde la raíz del proyecto).
 # Solo sigma0 = 0.10 (semilla de ruido declarada 3101), una cadena (seed 1).
 # Objetivo: elegir n_iter y burn (iguales para los 3 escenarios) por la
 # estabilización de las trazas y el ESS de tau y lambda (ESS total >= 400 con 3 cadenas).

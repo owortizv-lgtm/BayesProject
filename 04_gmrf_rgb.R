@@ -7,9 +7,51 @@
 # Representación: X, Y son matrices P x 3 (filas = píxeles en orden por columnas,
 # columnas R, G, B). Nunca se construye la matriz 3P x 3P dentro del MCMC; se usan
 # X' L X (3 x 3) y |Q| = |I_P + lambda L|^3 |Omega|^P.
-# Solo define funciones; requiere source("01_grafo.R") antes. Nada se ejecuta con source.
+# Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
+# Nada se ejecuta con source. Implementación solo en R (sin Rcpp).
 
-Rcpp::sourceCpp("src/gmrf_rgb.cpp")
+# Barrido de Gibbs por tablero de ajedrez ----------
+# X_i | . ~ N_3(mu_i*, Sigma_i*),  Sigma_i* = [Sigma^{-1} + (1 + lambda d_i) Omega]^{-1},
+#   mu_i* = Sigma_i* b_i,  b_i = Sigma^{-1} y_i + Omega mu + lambda Omega sum_{j in N_i} x_j.
+# Sigma_i* depende del píxel solo por su grado d_i (2, 3 o 4), así que se calcula una vez
+# por grado: con U = chol(Sigma_i*^{-1}) (triangular superior, U'U = Sigma_i*^{-1}),
+#   Sigma_i* = U^{-1} U^{-T}   y   X_i = mu_i* + U^{-1} z,  z ~ N_3(0, I).
+# En forma de filas (X es P x 3): X_c = B_c Sigma* + E_c U^{-T}, con una fila por píxel.
+# Los z se generan en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
+# píxel creciente, 3 normales por píxel); el resultado coincide salvo redondeo (~1e-15).
+barrido_gmrf_rgb <- function(X, vec, Y, Sigma_inv, Omega, mu, lambda, n_barridos = 1) {
+     # Sigma_i* y raíz U^{-T} por grado
+     grados <- sort(unique(unlist(lapply(vec$color, `[[`, "d"))))
+     por_grado <- lapply(setNames(grados, grados), function(dd) {
+          U  <- tryCatch(chol(Sigma_inv + (1 + lambda * dd) * Omega),
+                         error = function(e) stop("Precision condicional no definida positiva.",
+                                                  call. = FALSE))
+          Ui <- backsolve(U, diag(3))                  # U^{-1}
+          list(S = Ui %*% t(Ui), R = t(Ui))           # Sigma_i* y U^{-T}
+     })
+     # parte de b_i que no depende de los vecinos: Sigma^{-1} y_i + Omega mu
+     B0 <- sweep(Y %*% Sigma_inv, 2, as.vector(Omega %*% mu), `+`)
+     lOm <- lambda * Omega
+     Z <- rbind(X, 0)                                 # fila P + 1 = píxel fantasma = 0
+     for (b in seq_len(n_barridos)) {
+          for (c in 1:2) {
+               cc <- vec$color[[c]]
+               S  <- Z[cc$v1, ] + Z[cc$v2, ] + Z[cc$v3, ] + Z[cc$v4, ]   # suma de vecinos
+               B  <- B0[cc$idx, ] + S %*% lOm
+               E  <- matrix(rnorm(3 * cc$n), ncol = 3, byrow = TRUE)     # z_1, z_2, z_3 por píxel
+               Xn <- matrix(0, cc$n, 3)
+               for (dd in names(cc$grados)) {
+                    r <- cc$grados[[dd]]; pg <- por_grado[[dd]]
+                    Xn[r, ] <- B[r, , drop = FALSE] %*% pg$S + E[r, , drop = FALSE] %*% pg$R
+               }
+               Z[cc$idx, ] <- Xn
+          }
+     }
+     Z[-nrow(Z), , drop = FALSE]
+}
+
+# X' L X = sum_{i~j} (x_i - x_j)(x_i - x_j)' (3 x 3, cada arista una vez) ----------
+cruz_dif_rgb <- function(X, vec) crossprod(X[vec$e1, , drop = FALSE] - X[vec$e2, , drop = FALSE])
 
 # Contaminación ----------
 # Y = X0 + N_3(0, sigma0^2 I_3) por píxel, una realización con semilla declarada; sin recortar.
@@ -81,7 +123,7 @@ crit_rgb <- c(paste0("lw", c("11", "21", "31", "22", "32", "33")), nom_vech3("s"
               "mu_R", "mu_G", "mu_B")
 
 # MCMC ----------
-# Orden por iteración: X (Rcpp), Sigma (IW), mu (N_3), Omega (W_3), lambda (MH en log lambda),
+# Orden por iteración: X (barrido vectorizado), Sigma (IW), mu (N_3), Omega (W_3), lambda (MH en log lambda),
 # movimiento de escala (lambda, Omega) (MH).
 # lambda: log condicional en escala log (jacobiano incluido: exponente a_l - 1 + 1 = a_l)
 #   1.5 log|I + lambda L| + a_l log(lambda) - lambda (b_l + 0.5 tr(X' L X Omega)),
@@ -119,10 +161,8 @@ mcmc_rgb <- function(Y, g, n_iter, burn, hiper, ini,
                return(est$resultado)
           }
      }
-     if (!methods::is(g$A, "dgCMatrix")) stop("g$A debe ser 'dgCMatrix'.", call. = FALSE)
      P   <- g$P
-     Ap  <- g$A@p; Ai <- g$A@i
-     col <- as.integer(colorear_tablero(g$M, g$N))
+     vec <- preparar_vecinos(g)                       # vecinos por color (una vez)
      fac <- preparar_logdet_rgb(g$L)
      h   <- hiper
      iV_mu <- solve(h$V_mu); iS_om <- solve(h$S_om)
@@ -176,8 +216,8 @@ mcmc_rgb <- function(Y, g, n_iter, burn, hiper, ini,
           file.rename(tmp, ckpt)
      }
      for (t in seq.int(t_ini, length.out = max(0, n_iter - t_ini + 1))) {
-          # 1) X | resto: un barrido de Gibbs por tablero de ajedrez (C++)
-          X <- barrido_gmrf_rgb(X = X, Ap = Ap, Ai = Ai, colores = col, Y = Y, d = g$d,
+          # 1) X | resto: un barrido de Gibbs por tablero de ajedrez (vectorizado)
+          X <- barrido_gmrf_rgb(X = X, vec = vec, Y = Y,
                                 Sigma_inv = simetrizar(solve(Sigma)), Omega = Omega,
                                 mu = mu, lambda = lambda)
           # 2) Sigma | resto ~ IW_3(nu_e + P, S_e + sum (y_i - x_i)(y_i - x_i)')
@@ -187,7 +227,7 @@ mcmc_rgb <- function(Y, g, n_iter, burn, hiper, ini,
           m_s <- V_s %*% (Omega %*% colSums(X) + iV_mu %*% h$m_mu)
           mu  <- as.vector(m_s + t(chol(V_s)) %*% rnorm(3))
           # 4) Omega | resto ~ W_3(P + nu_om, [S_om^{-1} + Z (I + lambda L) Z']^{-1})
-          XLX   <- cruz_dif_rgb(X = X, Ap = Ap, Ai = Ai)            # X' L X = Z' L Z
+          XLX   <- cruz_dif_rgb(X = X, vec = vec)                   # X' L X = Z' L Z
           Zc    <- sweep(X, 2, mu)
           Omega <- simetrizar(rwishart3(nu = P + h$nu_om,
                                         S = simetrizar(solve(iS_om + crossprod(Zc) + lambda * XLX))))

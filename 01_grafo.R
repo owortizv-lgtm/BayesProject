@@ -6,9 +6,8 @@
 library(Matrix)
 
 # Construcción del grafo ----------
-# Nota: A es dgCMatrix (CSC); A@p (punteros) y A@i (índices de fila) ya vienen
-# en base 0, listos para pasarlos a Rcpp como vecinos en formato CSR/CSC
-# (A es simétrica, así que columnas = filas).
+# A es dgCMatrix (dispersa, simétrica). Los barridos de Gibbs no recorren A: usan
+# preparar_vecinos() (abajo), que da los vecinos de cada píxel como índices.
 construir_grafo <- function(M, N) {
      P   <- M * N
      idx <- matrix(seq_len(P), M, N)
@@ -23,6 +22,35 @@ construir_grafo <- function(M, N) {
      D <- Matrix::Diagonal(P, d)
      L <- D - A
      list(A = A, D = D, L = L, d = d, aristas = e, M = M, N = N, P = P)
+}
+
+# Vecinos por color del tablero (para los barridos vectorizados en R) ----------
+# Se calcula una vez por cadena. Para cada color (0 y 1) guarda:
+#   idx         píxeles de ese color, en orden creciente;
+#   v1, ..., v4 vecino izquierdo (k - M), superior (k - 1), inferior (k + 1) y derecho
+#               (k + M) de cada píxel de idx: orden creciente, igual que las filas de A;
+#   d, grados   grado de cada píxel y posiciones (dentro de idx) agrupadas por grado.
+# Un vecino que cae fuera de la imagen apunta al "píxel fantasma" P + 1, que vale 0
+# (los barridos trabajan con c(x, 0)); así la suma de vecinos es
+# z[v1] + z[v2] + z[v3] + z[v4] para todos los píxeles, sin casos de borde.
+# e1, e2: extremos de cada arista (una vez cada una), para S(x), x'Lx y X'LX.
+preparar_vecinos <- function(g) {
+     M <- g$M; N <- g$N; P <- g$P
+     k <- seq_len(P)
+     i <- (k - 1L) %% M + 1L                     # fila del píxel k
+     j <- (k - 1L) %/% M + 1L                    # columna del píxel k
+     fant <- P + 1L
+     nb <- cbind(ifelse(j > 1, k - M, fant), ifelse(i > 1, k - 1L, fant),
+                 ifelse(i < M, k + 1L, fant), ifelse(j < N, k + M, fant))
+     storage.mode(nb) <- "integer"
+     col <- colorear_tablero(M, N)
+     color <- lapply(c(0, 1), function(cc) {
+          ii <- which(col == cc)
+          list(idx = ii, n = length(ii),
+               v1 = nb[ii, 1], v2 = nb[ii, 2], v3 = nb[ii, 3], v4 = nb[ii, 4],
+               d = g$d[ii], grados = split(seq_along(ii), g$d[ii]))
+     })
+     list(color = color, e1 = g$aristas[, 1], e2 = g$aristas[, 2], P = P)
 }
 
 # Vectorización ----------
@@ -56,6 +84,31 @@ adyacencia_cadena <- function(k) {
      if (k == 1) return(Matrix::Matrix(0, 1, 1, sparse = TRUE))
      Matrix::bandSparse(k, k, k = c(-1, 1),
                         diagonals = list(rep(1, k - 1), rep(1, k - 1)))
+}
+
+# Paralelización portátil (Linux y Windows) ----------
+# Reemplazo directo de parallel::mclapply (mismos argumentos). En Linux/macOS llama a
+# mclapply tal cual. En Windows mclapply no admite mc.cores > 1, así que se usa un
+# clúster PSOCK: cada proceso abre una sesión nueva de R, por lo que se le copian el
+# directorio de trabajo, el paquete Matrix y todos los objetos globales (funciones,
+# hiperparámetros, y ...). Los resultados no cambian, porque cada tarea fija su propia
+# semilla con set.seed() dentro de la función MCMC. Como en mclapply, una tarea que
+# falla devuelve un objeto "try-error" en vez de detener a las demás.
+lapply_paralelo <- function(X, FUN, ..., mc.cores = 1L, mc.preschedule = TRUE) {
+     n_nuc <- min(mc.cores, length(X))
+     if (.Platform$OS.type != "windows" || n_nuc <= 1)
+          return(parallel::mclapply(X, FUN, ..., mc.cores = n_nuc,
+                                    mc.preschedule = mc.preschedule))
+     cl <- parallel::makePSOCKcluster(n_nuc)
+     on.exit(parallel::stopCluster(cl), add = TRUE)
+     parallel::clusterCall(cl, function(dir) {
+          setwd(dir); suppressMessages(library(Matrix)); NULL
+     }, getwd())
+     parallel::clusterExport(cl, ls(envir = globalenv()), envir = globalenv())
+     res <- parallel::parLapplyLB(cl, X, function(x, ...) try(FUN(x, ...), silent = TRUE), ...,
+                                  chunk.size = 1)                  # una tarea a la vez
+     names(res) <- names(X)
+     res
 }
 
 # Verificación del grafo ----------

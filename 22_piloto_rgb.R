@@ -1,5 +1,5 @@
 # Piloto de iteraciones del GMRF RGB ----------
-# Uso: Rscript 95_piloto_rgb.R (desde la raíz del proyecto).
+# Uso: Rscript 22_piloto_rgb.R (desde la raíz del proyecto).
 # Solo sigma0 = 0.05 (semilla de ruido declarada 4051; en grises fue el peor caso),
 # una cadena (seed 1, inicios de la cadena 1). Objetivo: elegir n_iter y burn (iguales
 # para los 3 escenarios) por la estabilización de las trazas y el ESS de lambda y de los

@@ -1,6 +1,6 @@
 # Verificación del MCMC RGB con la verosimilitud marginal p(y | theta) ----------
-# Uso: Rscript 94_verificar_marginal_rgb.R          (prueba + comparación con el MCMC)
-#      Rscript 94_verificar_marginal_rgb.R prueba   (solo la prueba en malla pequeña)
+# Uso: Rscript 43_verificar_marginal_rgb.R          (prueba + comparación con el MCMC)
+#      Rscript 43_verificar_marginal_rgb.R prueba   (solo la prueba en malla pequeña)
 #      Opcional: sufijo=_n35k (lee output/rgb_<nivel>_n35k.rds) y salida=<ruta .rds>
 #      (por defecto output/rgb_marginal.rds); niveles=sig20 (o sig05,sig20) limita los
 #      escenarios (p. ej. niveles=sig20 salida=output/rgb_marginal_sig20_n300k.rds).
@@ -95,7 +95,7 @@ if (sys.nframe() == 0) {
           sufijo <- opc("sufijo", ""); salida <- opc("salida", "output/rgb_marginal.rds")
           niveles <- intersect(niveles, strsplit(opc("niveles", paste(niveles, collapse = ",")), ",")[[1]])
           # un escenario por núcleo (cada evaluación de log p(y | theta) tarda ~2 s)
-          res <- parallel::mclapply(setNames(niveles, niveles), function(n) {
+          res <- lapply_paralelo(setNames(niveles, niveles), function(n) {
                archivo <- sprintf("output/rgb_%s%s.rds", n, sufijo)
                r  <- readRDS(archivo)
                Y  <- r$Y; g <- construir_grafo(r$config$M, r$config$N); h <- r$config$hiper

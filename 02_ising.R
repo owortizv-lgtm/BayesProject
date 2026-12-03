@@ -3,10 +3,43 @@
 #   X_i | . ~ Bernoulli(sigma(eta_i)), eta_i = 2 beta S_i + y_i log((1 - rho) / rho)
 #   rho | . ~ Beta(a_r + #{y != x}, b_r + #{y = x}) truncada en (0, 1/2)
 #   beta | . ∝ beta^(a_b - 1) exp(-b_b beta) exp(beta S(x)) / Z(beta)  (exchange)
-# Solo define funciones; requiere source("01_grafo.R") antes.
+# Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
 # Codificación: +1 = negro, -1 = blanco.
+# Implementación solo en R (sin Rcpp): barridos vectorizados por color del tablero.
 
-Rcpp::sourceCpp("src/ising.cpp")
+# Barrido de Gibbs por tablero de ajedrez ----------
+# P(X_i = +1 | .) = 1 / (1 + exp(-(2 beta S_i + 2 h_i))), S_i = suma de los vecinos y
+# h_i = 0.5 y_i log((1 - rho) / rho): es sigma(eta_i) de teoria.tex. Con y = NULL, h = 0:
+# Ising sin datos (imagen auxiliar del exchange).
+# Los píxeles de un mismo color no son vecinos, así que se actualizan todos a la vez.
+# Truco de velocidad: S_i es un entero entre -4 y 4 (impar en los bordes, donde hay 3
+# vecinos) y y_i = +-1, de modo que la probabilidad se toma de una tabla 9 x 2 calculada
+# una vez por barrido (no hay exp() por píxel).
+# Los runif() salen en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
+# píxeles en orden creciente), así que con la misma semilla el resultado es idéntico.
+barrido_ising <- function(x, vec, beta, rho = NULL, y = NULL, n_barridos = 1) {
+     h_pos <- if (is.null(y)) 0 else 0.5 * log((1 - rho) / rho)   # h_i cuando y_i = +1
+     s_val <- -4:4
+     # columna 1: y_i = -1 (o sin datos, h = 0); columna 2: y_i = +1
+     p_tab <- cbind(1 / (1 + exp(-(2 * beta * s_val + 2 * (-h_pos)))),
+                    1 / (1 + exp(-(2 * beta * s_val + 2 * h_pos))))
+     # desplazamiento en la tabla por píxel: 0 (columna 1) o 9 (columna 2)
+     desp <- lapply(vec$color, function(cc)
+          if (is.null(y)) 0 else 9 * (y[cc$idx] > 0))
+     z <- c(x, 0)                                     # z[P + 1] = píxel fantasma = 0
+     for (b in seq_len(n_barridos)) {
+          for (c in 1:2) {
+               cc <- vec$color[[c]]
+               s  <- z[cc$v1] + z[cc$v2] + z[cc$v3] + z[cc$v4]
+               p  <- p_tab[s + 5 + desp[[c]]]           # fila s + 5 de la tabla
+               z[cc$idx] <- 2 * (runif(cc$n) < p) - 1   # +1 con probabilidad p, si no -1
+          }
+     }
+     z[-length(z)]
+}
+
+# Estadístico suficiente S(x) = sum_{i~j} x_i x_j (cada arista una vez) ----------
+estadistico_S <- function(x, vec) sum(x[vec$e1] * x[vec$e2])
 
 # Contaminación ----------
 # Cada píxel cambia de signo con probabilidad rho0 (una realización, semilla fija).
@@ -22,38 +55,24 @@ rbeta_trunc_media <- function(a1, b1) {
      qbeta(log(runif(1)) + lF, shape1 = a1, shape2 = b1, log.p = TRUE)
 }
 
-# Comprobación del formato de A ----------
-# Los barridos en C++ recorren A@p / A@i como lista completa de vecinos: A debe ser
-# dgCMatrix (simétrica almacenada completa). Con dsCMatrix solo habría un triángulo.
-chequear_A <- function(A) {
-     if (!methods::is(A, "dgCMatrix"))
-          stop("g$A debe ser 'dgCMatrix' (vecinos completos en formato CSC); se recibió '",
-               class(A)[1], "'.", call. = FALSE)
-     invisible(TRUE)
-}
-
 # MCMC ----------
 mcmc_ising <- function(y, g, n_iter, burn, a_b = 2, b_b = 2, a_r = 1, b_r = 1,
                        delta = 0.05, K, beta0, rho_ini, seed, adaptar = TRUE,
                        n_ajuste = 50, verbose = FALSE) {
      set.seed(seed)
      t0  <- proc.time()[["elapsed"]]
-     chequear_A(g$A)
      P   <- g$P
-     Ap  <- g$A@p; Ai <- g$A@i
-     col <- as.integer(colorear_tablero(g$M, g$N))
-     h0  <- numeric(P)
+     vec <- preparar_vecinos(g)                       # vecinos por color (una vez)
      # valores iniciales: x desde y; beta, rho declarados (no desde la verdad)
      x <- y; beta <- beta0; rho <- rho_ini
-     Sx <- estadistico_S(x = x, Ap = Ap, Ai = Ai)
+     Sx <- estadistico_S(x = x, vec = vec)
      BETA <- RHO <- S <- numeric(n_iter)
      suma_x <- numeric(P)
      acept <- 0; acept_lote <- 0
      for (t in 1:n_iter) {
           # 1) X | resto: un barrido de Gibbs, h_i = 0.5 y_i log((1 - rho) / rho)
-          x  <- barrido_ising(x = x, Ap = Ap, Ai = Ai, colores = col, beta = beta,
-                              h = 0.5 * log((1 - rho) / rho) * y)
-          Sx <- estadistico_S(x = x, Ap = Ap, Ai = Ai)
+          x  <- barrido_ising(x = x, vec = vec, beta = beta, rho = rho, y = y)
+          Sx <- estadistico_S(x = x, vec = vec)
           # 2) rho | resto: Beta truncada en (0, 1/2)
           m   <- sum(x != y)
           rho <- rbeta_trunc_media(a1 = a_r + m, b1 = b_r + P - m)
@@ -63,11 +82,10 @@ mcmc_ising <- function(y, g, n_iter, burn, a_b = 2, b_b = 2, a_r = 1, b_r = 1,
           #    exchange es aproximado para todo K finito.
           beta_p <- beta + rnorm(1, mean = 0, sd = delta)
           if (beta_p > 0) {
-               xs    <- barrido_ising(x = x, Ap = Ap, Ai = Ai, colores = col, beta = beta_p,
-                                     h = h0, n_barridos = K)
+               xs    <- barrido_ising(x = x, vec = vec, beta = beta_p, n_barridos = K)
                log_r <- dgamma(beta_p, shape = a_b, rate = b_b, log = TRUE) -
                         dgamma(beta, shape = a_b, rate = b_b, log = TRUE) +
-                        (beta_p - beta) * (Sx - estadistico_S(x = xs, Ap = Ap, Ai = Ai))
+                        (beta_p - beta) * (Sx - estadistico_S(x = xs, vec = vec))
                if (log(runif(1)) <= min(0, log_r)) {
                     beta <- beta_p
                     acept_lote <- acept_lote + 1
@@ -122,12 +140,11 @@ descomponer_rho <- function(pi, y, x0) {
 # Comprobación sin verdad: S medio de las cadenas vs S(x_hat) ----------
 # Ambos por arista; si x_hat es mucho más suave que las muestras, S(x_hat) > E[S].
 comparar_S <- function(cadenas, x_hat, g) {
-     chequear_A(g$A)
      burn <- cadenas[[1]]$config$burn
      post <- (burn + 1):cadenas[[1]]$config$n_iter
      n_ar <- nrow(g$aristas)
      c(S_medio_arista = mean(unlist(lapply(cadenas, function(f) f$S[post]))) / n_ar,
-       S_xhat_arista  = estadistico_S(x = x_hat, Ap = g$A@p, Ai = g$A@i) / n_ar)
+       S_xhat_arista  = estadistico_S(x = x_hat, vec = preparar_vecinos(g)) / n_ar)
 }
 
 # Diagnósticos ----------
@@ -168,14 +185,11 @@ diagnosticos_ising <- function(cadenas) {
 # Gibbs con beta y rho fijos (punto 4: influencia de beta; solo visualización) ----------
 gibbs_ising_fijo <- function(y, g, beta, rho, n_iter, burn, seed) {
      set.seed(seed)
-     chequear_A(g$A)
-     Ap  <- g$A@p; Ai <- g$A@i
-     col <- as.integer(colorear_tablero(g$M, g$N))
-     h   <- 0.5 * log((1 - rho) / rho) * y
+     vec <- preparar_vecinos(g)
      x   <- y
      suma_x <- numeric(g$P)
      for (t in 1:n_iter) {
-          x <- barrido_ising(x = x, Ap = Ap, Ai = Ai, colores = col, beta = beta, h = h)
+          x <- barrido_ising(x = x, vec = vec, beta = beta, rho = rho, y = y)
           if (t > burn) suma_x <- suma_x + (x == 1)
      }
      pi_x <- suma_x / (n_iter - burn)

@@ -1,6 +1,6 @@
 # Prueba con datos sintéticos del GMRF en escala de grises ----------
-# Uso: Rscript 92_sintetico_gmrf.R          -> corrida completa (128 x 128, 9 cadenas).
-#      Rscript 92_sintetico_gmrf.R prueba   -> prueba rápida en 16 x 16 (salida en tempdir()).
+# Uso: Rscript 41_sintetico_gmrf.R          -> corrida completa (128 x 128, 9 cadenas).
+#      Rscript 41_sintetico_gmrf.R prueba   -> prueba rápida en 16 x 16 (salida en tempdir()).
 # Objetivo: comprobar si la subestimación de sigma y la baja cobertura de los IC por
 # píxel observadas con `camera` vienen de la previa (una imagen real no es una
 # realización de un GMRF) o del código. Aquí x SÍ es una realización del GMRF.
@@ -16,11 +16,11 @@
 #  3) y = x + N(0, sigma0^2), sigma0 = 0.05 / 0.10 / 0.20, semillas 5051 / 5101 / 5201.
 #     Sin recortar.
 #  4) MCMC: mcmc_gmrf de 03_gmrf_grises.R con la configuración de grises de
-#     99_ejecutar.R copiada abajo (previas, inicios dispersos, semillas 1-3, pasos,
+#     30_ejecutar.R copiada abajo (previas, inicios dispersos, semillas 1-3, pasos,
 #     n_iter = 30 000, burn = 1000, píxeles monitoreados con semilla 4242).
 #  5) Evaluación frente al x sintético: cobertura de theta y sigma0^2, ESS, R-hat,
 #     MSE/SNR, cobertura por píxel (media +- z DE, aprox. normal) a 0.50/0.80/0.90/0.95,
-#     global y por borde con las definiciones de 93_incertidumbre.R (copiadas, no
+#     global y por borde con las definiciones de 40_incertidumbre.R (copiadas, no
 #     modificadas): (a) gradiente máximo de x_hat > su cuantil 0.9; (b) gradiente
 #     máximo del x verdadero (aquí el sintético) > 0.10.
 # Salidas: output/sintetico_gmrf.rds y figuras/sintetico_gmrf.png.
@@ -40,7 +40,7 @@ n_verif    <- 400
 escenarios_sint <- data.frame(nivel = c("sig05", "sig10", "sig20"),
                               sigma0 = c(0.05, 0.10, 0.20),
                               seed_ruido = c(5051, 5101, 5201))
-# copia de la configuración de grises de 99_ejecutar.R (sin modificarlo)
+# copia de la configuración de grises de 30_ejecutar.R (sin modificarlo)
 hiper_gmrf  <- list(a_s = 1, b_s = 0.01, m_mu = 0.5, s2_mu = 1,
                     a_t = 1, b_t = 0.1, a_l = 1, b_l = 0.01)
 inicios_gmrf <- data.frame(seed = 1:3, sigma2 = c(0.002, 0.02, 0.2),
@@ -54,8 +54,8 @@ n_iter_gmrf <- 30000
 burn_gmrf   <- 1000
 seed_pix    <- 4242
 niveles_ic  <- c(0.50, 0.80, 0.90, 0.95)
-q_grad      <- 0.90    # borde (a), como en 93_incertidumbre.R
-umbral_x0   <- 0.10    # borde (b), como en 93_incertidumbre.R
+q_grad      <- 0.90    # borde (a), como en 40_incertidumbre.R
+umbral_x0   <- 0.10    # borde (b), como en 40_incertidumbre.R
 
 M <- N <- 128
 dir_out <- "output"; dir_fig <- "figuras"
@@ -124,7 +124,7 @@ ys <- lapply(seq_len(nrow(escenarios_sint)), function(s)
 # MCMC: 9 cadenas (3 escenarios x 3 cadenas) en paralelo ----------
 tareas <- expand.grid(cad = seq_len(nrow(inicios_gmrf)), esc = seq_len(nrow(escenarios_sint)))
 t0 <- proc.time()[["elapsed"]]
-ajustes <- parallel::mclapply(seq_len(nrow(tareas)), function(r) {
+ajustes <- lapply_paralelo(seq_len(nrow(tareas)), function(r) {
      cad <- tareas$cad[r]; y_r <- ys[[tareas$esc[r]]]
      x_ini <- if (cad == 3)
           media_condicional_gmrf(y = y_r, g = g, sigma2 = var(y_r), mu = mean(y_r),
@@ -139,7 +139,7 @@ tiempo_total <- proc.time()[["elapsed"]] - t0
 fallos <- sapply(ajustes, inherits, what = "try-error")
 if (any(fallos)) stop("Fallaron cadenas: ", paste(which(fallos), collapse = ", "))
 
-# Utilidades de borde (copiadas de 93_incertidumbre.R) ----------
+# Utilidades de borde (copiadas de 40_incertidumbre.R) ----------
 max_vecinos <- function(val_arista) {
      m <- numeric(P)
      idx <- c(e[, 1], e[, 2]); v <- c(val_arista, val_arista)

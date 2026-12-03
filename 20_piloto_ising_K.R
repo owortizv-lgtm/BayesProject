@@ -9,10 +9,10 @@
 # Si ninguno cumple, se usa el mayor K de la grilla. Con la grilla original 10/30/100
 # ningún par cumplió (la regla de respaldo habría dado K = 100); la grilla se amplió
 # con K = 300 y K = 1000 (sin usar x0) y K = 300 es el menor K que cumple el criterio
-# frente al siguiente (300 vs 1000). Decisión final en 99_ejecutar.R.
+# frente al siguiente (300 vs 1000). Decisión final en 30_ejecutar.R.
 # No se usa la proporción recuperada.
-# Uso: Rscript 98_piloto_ising_K.R (desde la raíz). Salida: output/ising_sensK.rds
-# Ampliación: Rscript 98_piloto_ising_K.R 300 corre solo los K adicionales dados
+# Uso: Rscript 20_piloto_ising_K.R (desde la raíz). Salida: output/ising_sensK.rds
+# Ampliación: Rscript 20_piloto_ising_K.R 300 corre solo los K adicionales dados
 # (misma configuración), los compara con output/ising_sensK.rds (sin modificarlo)
 # y con las ampliaciones previas (output/ising_sensK<K'>.rds), y guarda
 # output/ising_sensK<K>.rds con la tabla combinada.
@@ -94,7 +94,7 @@ if (length(Ks_extra) > 0) {
 }
 
 # Corridas (una por K, en paralelo; cada una fija set.seed internamente) ----------
-fits <- parallel::mclapply(Ks, function(K)
+fits <- lapply_paralelo(Ks, function(K)
      mcmc_ising(y = y, g = g, n_iter = n_iter_pil, burn = burn_pil, K = K,
                 beta0 = 0.3, rho_ini = 0.05, seed = 1),
      mc.cores = length(Ks))

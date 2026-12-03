@@ -33,7 +33,7 @@ Eres un auditor estricto de análisis bayesianos computacionales. Tu trabajo es 
 - Consistencia entre escenarios: la calidad debe empeorar de forma monótona con el ruido; si no, investígalo.
 
 ### 5. Reproducibilidad
-- `99_ejecutar.R` reproduce todo desde cero; las versiones de paquetes se registran con `sessionInfo()`.
+- `30_ejecutar.R` reproduce todo desde cero; las versiones de paquetes se registran con `sessionInfo()`.
 
 ## Formato de salida
 ```

@@ -9,7 +9,7 @@ Fuentes: `output/gmrf_sig{05,10,20}.rds`, `output/gmrf_metricas.rds`, `output/gm
 - Ruido: una realización por escenario, semillas declaradas: σ0 = 0.05 → 3051, 0.10 → 3101, 0.20 → 3201.
 - Previas (escala de intensidades en [0, 1]; no usan σ0 ni la imagen original; iguales en los 3 escenarios):
   σ² ~ IG(1, 0.01); μ ~ N(0.5, 1); τ ~ G(1, 0.1) (tasa); λ ~ G(1, 0.01) (tasa).
-- Muestreo (lo que exige el enunciado): Gibbs por tablero de ajedrez (Rcpp) para X_i ~ N(m_i, v_i) (teoría, condicional de X_i); Gibbs para σ² (IG) y μ (N); MH con caminata aleatoria en escala log para τ y λ (con jacobiano), pasos adaptados solo en el calentamiento (objetivo 25–45 %).
+- Muestreo (lo que exige el enunciado): Gibbs por tablero de ajedrez (vectorizado en R) para X_i ~ N(m_i, v_i) (teoría, condicional de X_i); Gibbs para σ² (IG) y μ (N); MH con caminata aleatoria en escala log para τ y λ (con jacobiano), pasos adaptados solo en el calentamiento (objetivo 25–45 %).
 - log|Q|: Cholesky disperso con factorización simbólica de L reutilizada, Q = λ(L + (τ/λ)I) ⇒ log|Q| = P log λ + log|L + (τ/λ)I| (`Matrix::update`, `determinant(sqrt = FALSE)`). Verificado contra la fórmula analítica de los autovalores (error relativo ≤ 5e-14). Cero fallos de Cholesky.
 - 3 cadenas (seeds 1–3), inicios dispersos: σ² ∈ {0.002, 0.02, 0.2} (ninguno coincide con σ0²), τ ∈ {0.1, 1, 10}, λ ∈ {10, 100, 1000}, μ ∈ {0.2, 0.5, 0.8}; x: y / y + N(0, 0.1²) / suavizado de y (media condicional con var(y), mean(y), τ = 1e-3, λ = 100; solo usa y).
 - n_iter = 30 000, burn = 1 000. Justificación: peor ESS/iteración observado en la corrida previa (σ² en σ0 = 0.05).
@@ -46,7 +46,7 @@ Fuentes: `output/gmrf_sig{05,10,20}.rds`, `output/gmrf_metricas.rds`, `output/gm
 - La ganancia por dependencia espacial crece con el ruido: +0.41 dB, +3.30 dB, +8.26 dB. Responde directamente a la pregunta central del caso.
 - μ y τ débilmente identificados (τ → 0, campo casi intrínseco): μ con IC ancho; no afectan a x̂. Reportarlo así, no como fallo.
 
-## 4. Validación independiente con la posterior marginal (x integrado) — `96_verificar_marginal_gmrf.R`
+## 4. Validación independiente con la posterior marginal (x integrado) — `42_verificar_marginal_gmrf.R`
 - y | θ ~ N(μ1, Q⁻¹ + σ²I); log p(y | θ) con Woodbury y Cholesky disperso (verificado contra la normal densa: diferencia −5.3e-15). Usa solo y.
 - Moda conjunta (optimizando log σ², log λ, log τ, μ) y marginales en grilla de (σ², λ) con τ, μ en la moda (**son marginales condicionales en τ, μ**; rotular así; ver pendiente).
 
@@ -78,7 +78,7 @@ Párrafo redactable (bayesian-theorist):
 ## 8. Referencias
 Rue y Held (2005); Knorr-Held y Rue (2002) (bloque conjunto θ–x, solo como alternativa discutida); Liu y Sabatti (2000) si se menciona en la discusión comparada con el RGB.
 
-## 5b. Prueba sintética (`92_sintetico_gmrf.R`; auditada y APROBADA CON OBSERVACIONES el 2026-11-28)
+## 5b. Prueba sintética (`41_sintetico_gmrf.R`; auditada y APROBADA CON OBSERVACIONES el 2026-11-28)
 - **Diseño:**
   - x ~ N(μ0·1, Q⁻¹), con θ0 igual a las medias posteriores de `gmrf_sig10.rds` (τ0 = 0.00239, λ0 = 31.85, μ0 = 0.5054). θ0 se toma del ajuste a y, no de la imagen original.
   - Semilla de x 5000; ruido con σ0 = 0.05, 0.10 y 0.20 y semillas 5051, 5101 y 5201.
@@ -110,7 +110,7 @@ Rue y Held (2005); Knorr-Held y Rue (2002) (bloque conjunto θ–x, solo como al
 - Ojo: la cobertura de camera en σ0 = 0.20 es 0.974 (sobrecobertura), no baja. Lo que falla en camera es la calibración en general, en ambos sentidos según el nivel.
 
 ## 9. Pendientes
-- `96_verificar_marginal_gmrf.R` (líneas ~58–61, 132): rotular la figura "x integrado; τ, μ en la moda" en lugar de "Marginal (x integrado)" y regenerarla.
+- `42_verificar_marginal_gmrf.R` (líneas ~58–61, 132): rotular la figura "x integrado; τ, μ en la moda" en lugar de "Marginal (x integrado)" y regenerarla.
 - `metricas_mcmc` existe en `02_ising.R` y como respaldo condicional en `03_gmrf_grises.R` (mismo cuerpo); unificar en un archivo común si se desea.
 - `output/sessionInfo.txt` lo reescribirá la corrida RGB: revisar al final que incluya coda.
 - Píxeles con mayor incertidumbre posterior (pide la Discusión): analizar `figuras/gmrf_sd.png` (¿se concentran en bordes?).

@@ -2,9 +2,35 @@
 # Condicionales en teoria.tex, \section{Escala de grises (no se re-derivan aquí):
 #   X_i | . ~ N(m_i, v_i);  sigma2 | . ~ IG;  mu | . ~ N;
 #   tau, lambda | . ∝ |Q|^(1/2) x núcleo Gamma  (MH en escala log), Q = tau I + lambda L.
-# Solo define funciones; requiere source("01_grafo.R") antes. Nada se ejecuta con source.
+# Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
+# Nada se ejecuta con source. Implementación solo en R (sin Rcpp).
 
-Rcpp::sourceCpp("src/gmrf.cpp")
+# Barrido de Gibbs por tablero de ajedrez ----------
+# X_i | . ~ N(m_i, v_i),  v_i = (1/sigma2 + tau + lambda d_i)^(-1),
+#                         m_i = v_i (y_i/sigma2 + tau mu + lambda sum_{j in N_i} x_j).
+# Los píxeles de un color no son vecinos: se generan todos a la vez con un rnorm().
+# Los rnorm() salen en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
+# píxeles en orden creciente), así que con la misma semilla el resultado coincide.
+barrido_gmrf <- function(x, vec, y, sigma2, mu, tau, lambda, n_barridos = 1) {
+     ps <- 1 / sigma2; tm <- tau * mu
+     # v_i y la parte de m_i que no depende de los vecinos: fijas durante el barrido
+     fijo <- lapply(vec$color, function(cc) {
+          v <- 1 / (ps + tau + lambda * cc$d)
+          list(v = v, de = sqrt(v), b = y[cc$idx] * ps + tm)
+     })
+     z <- c(x, 0)                                     # z[P + 1] = píxel fantasma = 0
+     for (b in seq_len(n_barridos)) {
+          for (c in 1:2) {
+               cc <- vec$color[[c]]; f <- fijo[[c]]
+               s  <- z[cc$v1] + z[cc$v2] + z[cc$v3] + z[cc$v4]     # suma de vecinos
+               z[cc$idx] <- rnorm(cc$n, mean = f$v * (f$b + lambda * s), sd = f$de)
+          }
+     }
+     z[-length(z)]
+}
+
+# Forma cuadrática x' L x = sum_{i~j} (x_i - x_j)^2 (cada arista una vez) ----------
+suma_dif2 <- function(x, vec) sum((x[vec$e1] - x[vec$e2])^2)
 
 # Contaminación ----------
 # y = x0 + N(0, sigma0^2), una realización con semilla declarada; sin recortar.
@@ -56,10 +82,8 @@ mcmc_gmrf <- function(y, g, n_iter, burn, hiper, ini, paso_ini = c(tau = 0.5, la
                       seed, adaptar = TRUE, n_ajuste = 50, pix_monitor, verbose = FALSE) {
      set.seed(seed)
      t0  <- proc.time()[["elapsed"]]
-     if (!methods::is(g$A, "dgCMatrix")) stop("g$A debe ser 'dgCMatrix'.", call. = FALSE)
      P   <- g$P
-     Ap  <- g$A@p; Ai <- g$A@i
-     col <- as.integer(colorear_tablero(g$M, g$N))
+     vec <- preparar_vecinos(g)                       # vecinos por color (una vez)
      fac <- preparar_logdet(g$L)
      h   <- hiper
      # valores iniciales declarados (nunca x0): x = ini$x (por defecto y) más, si
@@ -80,8 +104,8 @@ mcmc_gmrf <- function(y, g, n_iter, burn, hiper, ini, paso_ini = c(tau = 0.5, la
      acept <- c(tau = 0, lambda = 0); acept_lote <- c(tau = 0, lambda = 0)
      for (t in 1:n_iter) {
           # 1) X | resto: un barrido de Gibbs por tablero de ajedrez
-          x <- barrido_gmrf(x = x, Ap = Ap, Ai = Ai, colores = col, y = y, d = g$d,
-                            sigma2 = sigma2, mu = mu, tau = tau, lambda = lambda)
+          x <- barrido_gmrf(x = x, vec = vec, y = y, sigma2 = sigma2, mu = mu,
+                            tau = tau, lambda = lambda)
           # 2) sigma2 | resto ~ IG(a_s + P/2, b_s + 0.5 sum (y - x)^2)
           sigma2 <- 1 / rgamma(1, shape = h$a_s + P / 2, rate = h$b_s + 0.5 * sum((y - x)^2))
           # 3) mu | resto ~ N(m*, v*)
@@ -102,7 +126,7 @@ mcmc_gmrf <- function(y, g, n_iter, burn, hiper, ini, paso_ini = c(tau = 0.5, la
                if (t > burn) acept[["tau"]] <- acept[["tau"]] + 1
           }
           # 5) lambda | resto: MH con caminata aleatoria en log lambda
-          sc_lam <- h$b_l + 0.5 * suma_dif2(x = x, Ap = Ap, Ai = Ai)
+          sc_lam <- h$b_l + 0.5 * suma_dif2(x = x, vec = vec)
           lam_p  <- exp(log(lambda) + rnorm(1, mean = 0, sd = paso[["lambda"]]))
           ld_p   <- logdet_Q(fac = fac, tau = tau, lambda = lam_p)
           if (is.na(ld_p)) {
@@ -180,7 +204,7 @@ metricas_gmrf <- function(x_hat, x0, y) {
 
 # Diagnósticos ----------
 # metricas_mcmc (ESS, EEMC, CVMC) tiene una sola fuente: 02_ising.R. Solo si no está
-# cargada (p. ej., 97_piloto_gmrf.R no carga el Ising) se define aquí la misma función.
+# cargada (p. ej., 21_piloto_gmrf.R no carga el Ising) se define aquí la misma función.
 if (!exists("metricas_mcmc", mode = "function")) {
      metricas_mcmc <- function(x) {
           neff <- round(as.numeric(coda::effectiveSize(coda::mcmc(x))), 1)

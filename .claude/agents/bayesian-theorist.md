@@ -1,6 +1,6 @@
 ---
 name: bayesian-theorist
-description: "Teórico bayesiano del caso de restauración de imágenes. Use PROACTIVELY para (1) redactar las respuestas conceptuales pendientes de caso.Rmd: dificultad de Z(β), por qué el exchange no requiere Z(β) y por qué K barridos de Gibbs lo aproximan, importancia de |Q| y |I_P+λL|; y (2) verificar que cada ecuación de teoria.tex (σ(η_i), m_i, v_i, μ_i*, Σ_i*, W_3, IW_3) coincide exactamente con el código R/Rcpp. NO re-deriva lo que ya está en teoria.tex, NO escribe código de producción ni ejecuta MCMC."
+description: "Teórico bayesiano del caso de restauración de imágenes. Use PROACTIVELY para (1) redactar las respuestas conceptuales pendientes de caso.Rmd: dificultad de Z(β), por qué el exchange no requiere Z(β) y por qué K barridos de Gibbs lo aproximan, importancia de |Q| y |I_P+λL|; y (2) verificar que cada ecuación de teoria.tex (σ(η_i), m_i, v_i, μ_i*, Σ_i*, W_3, IW_3) coincide exactamente con el código R. NO re-deriva lo que ya está en teoria.tex, NO escribe código de producción ni ejecuta MCMC."
 tools: Read, Grep, Glob, Edit, Write
 model: opus
 ---
