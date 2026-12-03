@@ -143,6 +143,6 @@ Fuentes: `output/rgb_sig05.rds` y `output/rgb_sig10.rds` (100k), `output/rgb_sig
   - Ningún IC 95 % de Σ cubre σ0²I_3, en ningún escenario (0 de 6 elementos en cada uno). Comparar σ̂ con σ0 explícitamente.
   - No presentar como calibrada la cobertura por píxel (64–70 %).
   - No proponer 10·λ̂.
-- Opcional (menor): añadir a la firma del checkpoint el md5 de `04_gmrf_rgb.R` y c(M, N). Comprobar el valor de retorno de `file.rename`.
+- Opcional (menor): añadir a la firma del checkpoint el md5 de `05_gmrf_rgb.R` y c(M, N). Comprobar el valor de retorno de `file.rename`.
 - Opcional: comparar los autovectores de Σ con (λΩ)⁻¹, y una prueba sintética con permutación de canales.
 - `.gitignore`: `output/ckpt/` no queda cubierto por `output/*.rds` (hoy la carpeta no existe).

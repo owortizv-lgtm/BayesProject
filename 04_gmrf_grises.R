@@ -203,7 +203,7 @@ metricas_gmrf <- function(x_hat, x0, y) {
 }
 
 # Diagnósticos ----------
-# metricas_mcmc (ESS, EEMC, CVMC) tiene una sola fuente: 02_ising.R. Solo si no está
+# metricas_mcmc (ESS, EEMC, CVMC) tiene una sola fuente: 03_ising.R. Solo si no está
 # cargada (p. ej., 21_piloto_gmrf.R no carga el Ising) se define aquí la misma función.
 if (!exists("metricas_mcmc", mode = "function")) {
      metricas_mcmc <- function(x) {

@@ -111,6 +111,6 @@ Rue y Held (2005); Knorr-Held y Rue (2002) (bloque conjunto θ–x, solo como al
 
 ## 9. Pendientes
 - `42_verificar_marginal_gmrf.R` (líneas ~58–61, 132): rotular la figura "x integrado; τ, μ en la moda" en lugar de "Marginal (x integrado)" y regenerarla.
-- `metricas_mcmc` existe en `02_ising.R` y como respaldo condicional en `03_gmrf_grises.R` (mismo cuerpo); unificar en un archivo común si se desea.
+- `metricas_mcmc` existe en `03_ising.R` y como respaldo condicional en `04_gmrf_grises.R` (mismo cuerpo); unificar en un archivo común si se desea.
 - `output/sessionInfo.txt` lo reescribirá la corrida RGB: revisar al final que incluya coda.
 - Píxeles con mayor incertidumbre posterior (pide la Discusión): analizar `figuras/gmrf_sd.png` (¿se concentran en bordes?).

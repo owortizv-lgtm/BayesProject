@@ -59,8 +59,9 @@ Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 
 | Prefijo | Etapa |
 |:--|:--|
-| `01`–`04` | Funciones de cada modelo. No se ejecutan solas: los demás scripts las cargan con `source()`. |
-| `1x` | Verificación del código y exploración de las imágenes. |
+| `01`–`02` | Grafo de vecindad y análisis exploratorio de las imágenes. |
+| `03`–`05` | Funciones de cada modelo (Ising, GMRF grises, GMRF RGB). No se ejecutan solas: los demás scripts las cargan con `source()`, igual que `01_grafo.R`. |
+| `1x` | Verificación del código. |
 | `2x` | Pilotos (opcionales): documentan cómo se eligieron K, n_iter y burn. |
 | `30` | Escenarios: MCMC de los tres modelos, métricas y figuras. |
 | `4x` | Análisis posterior: leen los resultados de `30` (en este orden). |
@@ -68,8 +69,8 @@ Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 | Paso | Comando | Qué hace | Tiempo aprox. |
 |:--|:--|:--|:--|
 | 1 | `Rscript 01_grafo.R` | (Opcional) Construye y verifica el grafo de 4 vecinos, la Laplaciana L = D − A, los grados 2, 3 y 4, la vectorización por columnas y la matriz RGB P×3. | segundos |
-| 2 | `Rscript 10_verificar_codigo.R` | (Opcional) Comprueba que los barridos de Gibbs vectorizados reproducen el barrido píxel a píxel, que los tres MCMC corren y que la paralelización funciona; estima tiempos. | ≈ 1 min |
-| 3 | `Rscript 11_exploracion.R` | Exploración de las tres imágenes: frecuencias binarias e histogramas de grises y de los canales RGB. | segundos |
+| 2 | `Rscript 02_exploracion.R` | Exploración de las tres imágenes: frecuencias binarias e histogramas de grises y de los canales RGB. | segundos |
+| 3 | `Rscript 10_verificar_codigo.R` | (Opcional) Comprueba que los barridos de Gibbs vectorizados (`03`–`05`) reproducen el barrido píxel a píxel, que los tres MCMC corren y que la paralelización funciona; estima tiempos. | ≈ 1 min |
 | 4 | `Rscript 20_piloto_ising_K.R` (y `Rscript 20_piloto_ising_K.R 300 1000`) | (Opcional) Sensibilidad a K; eligió K = 300 con un criterio declarado antes de correr. Sale en `output/ising_sensK*.rds`. | minutos a horas |
 | 5 | `Rscript 21_piloto_gmrf.R` | (Opcional) n_iter y burn del GMRF en grises. | minutos |
 | 6 | `Rscript 22_piloto_rgb.R` | (Opcional) n_iter y burn del GMRF RGB. | minutos |
@@ -115,14 +116,15 @@ Las imágenes originales solo se usan para generar la contaminación y para calc
 ```
 BayesProject/
 ├── imagenes/                      imágenes de referencia (128 × 128)
-│   ── funciones (se cargan con source) ──
+│   ── 01–02: grafo y exploración ──
 ├── 01_grafo.R                     grafo de vecindad, Laplaciana, vectorización, RGB P×3, paralelización
-├── 02_ising.R                     MCMC del modelo de Ising
-├── 03_gmrf_grises.R               MCMC del GMRF en escala de grises
-├── 04_gmrf_rgb.R                  MCMC del GMRF RGB (con checkpoints)
-│   ── 1x: verificación y exploración ──
+├── 02_exploracion.R               exploración de las imágenes
+│   ── 03–05: modelos (funciones, se cargan con source) ──
+├── 03_ising.R                     MCMC del modelo de Ising
+├── 04_gmrf_grises.R               MCMC del GMRF en escala de grises
+├── 05_gmrf_rgb.R                  MCMC del GMRF RGB (con checkpoints)
+│   ── 1x: verificación ──
 ├── 10_verificar_codigo.R          verificación de los barridos, de los MCMC y tiempos
-├── 11_exploracion.R               exploración de las imágenes
 │   ── 2x: pilotos ──
 ├── 20_piloto_ising_K.R            sensibilidad a K (Ising)
 ├── 21_piloto_gmrf.R               iteraciones del GMRF en grises

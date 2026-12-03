@@ -8,7 +8,7 @@
 # para calcular métricas y figuras de comparación.
 
 source("01_grafo.R")
-source("02_ising.R")
+source("03_ising.R")
 dir.create("output", showWarnings = FALSE)
 dir.create("figuras", showWarnings = FALSE)
 
@@ -128,7 +128,7 @@ if ("figuras" %in% commandArgs(trailingOnly = TRUE)) {
 # (ruido generado dentro de mcmc_gmrf con la semilla de la cadena); cadena 3 x =
 # suavizado de y, media_condicional_gmrf(y, sigma2 = var(y), mu = mean(y), tau = 1e-3,
 # lambda = 100), calculado solo con y.
-source("03_gmrf_grises.R")
+source("04_gmrf_grises.R")
 escenarios_gmrf <- data.frame(nivel = c("sig05", "sig10", "sig20"),
                               sigma0 = c(0.05, 0.10, 0.20),
                               seed_ruido = c(3051, 3101, 3201))
@@ -345,7 +345,7 @@ if (any(c("gmrf", "gmrf_figuras") %in% args_gmrf)) {
 # Esquema (enunciado): Gibbs para X_i, Sigma, mu, Omega; MH para lambda; más el movimiento
 # de escala exacto (lambda, Omega) -> (lambda e^eps, e^{-eps} Omega) (Liu y Sabatti, 2000),
 # aprobado por los autores porque lambda y Omega solo se identifican vía lambda*Omega.
-# Criterio de convergencia DECLARADO (crit_rgb en 04_gmrf_rgb.R): ESS combinado >= 400 y
+# Criterio de convergencia DECLARADO (crit_rgb en 05_gmrf_rgb.R): ESS combinado >= 400 y
 # R-hat sup < 1.05 para los 6 elementos de lambda*Omega, los 6 de Sigma y los 3 de mu, en
 # los 3 escenarios; lambda y Omega por separado solo se reportan.
 # n_iter / burn (22_piloto_rgb.R, sigma0 = 0.05, una cadena, sin X0): peor ESS/iter de los
@@ -359,7 +359,7 @@ if (any(c("gmrf", "gmrf_figuras") %in% args_gmrf)) {
 # Inicios: cadena 1 X = Y; cadena 2 X = Y + N(0, 0.1^2) (dentro de mcmc_rgb con la semilla
 # de la cadena); cadena 3 X = media_condicional_rgb(Y, Sigma = cov(Y), Omega = 0.01 I,
 # mu = colMeans(Y), lambda = 1000) (solo Y).
-source("04_gmrf_rgb.R")
+source("05_gmrf_rgb.R")
 # n_iter por escenario: sigma0 = 0.20 se prolongó a 300 000 iteraciones. El criterio
 # declarado falló para Sigma en sigma0 = 0.20 con 100 000 iteraciones por mezcla lenta
 # (auditoría del 2026-11-28); los autores aprobaron prolongar SIN cambiar el criterio ni
@@ -602,7 +602,7 @@ ejecutar_rgb <- function(solo_figuras = FALSE, niveles_mcmc = escenarios_rgb$niv
           saveRDS(met, "output/rgb_metricas.rds")
           print(format(met, digits = 4), row.names = FALSE)
           # punto 4: media condicional plug-in con lambda fijo (sigma0 = 0.10; solo ilustración)
-          # theta_hat sobre la cresta (04_gmrf_rgb.R): Lam = E[lambda Omega], lambda_hat =
+          # theta_hat sobre la cresta (05_gmrf_rgb.R): Lam = E[lambda Omega], lambda_hat =
           # E[lambda], Omega = Lam / lambda_hat fijo; lambda in {lambda_hat/10, lambda_hat,
           # 10 lambda_hat}, así el panel central reproduce lambda Omega = E[lambda Omega]
           r10 <- readRDS("output/rgb_sig10.rds")

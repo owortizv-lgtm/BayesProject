@@ -943,8 +943,9 @@ tti <- data.frame(c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""),
 
 El código, las semillas y los resultados están en el repositorio del proyecto. Los scripts están numerados en orden de ejecución (la decena indica la etapa):
 
-* `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización; `02_ising.R`, `03_gmrf_grises.R` y `04_gmrf_rgb.R`: los tres MCMC (barridos de Gibbs vectorizados por color del tablero, en `R` puro) y las métricas. Solo definen funciones;
-* `10_verificar_codigo.R`: verificación de los barridos y de los MCMC; `11_exploracion.R`: exploración de las tres imágenes originales;
+* `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización; `02_exploracion.R`: exploración de las tres imágenes originales;
+* `03_ising.R`, `04_gmrf_grises.R` y `05_gmrf_rgb.R`: los tres MCMC (barridos de Gibbs vectorizados por color del tablero, en `R` puro) y las métricas. Solo definen funciones;
+* `10_verificar_codigo.R`: verificación de los barridos y de los MCMC;
 * `20_piloto_ising_K.R`, `21_piloto_gmrf.R` y `22_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
 * `30_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
 * `40_incertidumbre.R` y `41_sintetico_gmrf.R`: análisis de incertidumbre, calibración y prueba sintética;

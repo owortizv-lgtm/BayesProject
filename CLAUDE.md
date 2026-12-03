@@ -28,11 +28,11 @@ Enunciado: `caso.Rmd`. Teoría ya derivada: `teoria.tex` (posteriores conjuntas 
 ```
 imagenes/                     PNG originales (caso.Rmd los busca aquí)
 01_grafo.R                    grafo 4-vecinos, A, D, L=D-A (Matrix), vectorización, preparar_vecinos, lapply_paralelo
-02_ising.R                    Ising: Gibbs (tablero de ajedrez) + exchange aproximado      } 01-04: solo funciones
-03_gmrf_grises.R              GMRF univariado: Gibbs + MH(τ, λ) con Cholesky disperso      } (se cargan con source)
-04_gmrf_rgb.R                 GMRF multivariado: Gibbs + MH(λ), Wishart / Wishart Inversa  }
+02_exploracion.R              exploración de las imágenes
+03_ising.R                    Ising: Gibbs (tablero de ajedrez) + exchange aproximado      } 03-05: solo funciones
+04_gmrf_grises.R              GMRF univariado: Gibbs + MH(τ, λ) con Cholesky disperso      } (se cargan con source)
+05_gmrf_rgb.R                 GMRF multivariado: Gibbs + MH(λ), Wishart / Wishart Inversa  }
 10_verificar_codigo.R         verifica los barridos en R (sin Rcpp), los MCMC y los tiempos
-11_exploracion.R              exploración de las imágenes
 20_piloto_ising_K.R           piloto: sensibilidad a K
 21_piloto_gmrf.R / 22_piloto_rgb.R   pilotos: n_iter y burn
 30_ejecutar.R                 semillas declaradas; corre los escenarios ρ0, σ0 ∈ {0.05, 0.10, 0.20} (ising | gmrf | rgb)

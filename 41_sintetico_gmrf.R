@@ -15,7 +15,7 @@
 #     Semilla 5000. Verificación con réplicas independientes: semilla 5001 (400 réplicas).
 #  3) y = x + N(0, sigma0^2), sigma0 = 0.05 / 0.10 / 0.20, semillas 5051 / 5101 / 5201.
 #     Sin recortar.
-#  4) MCMC: mcmc_gmrf de 03_gmrf_grises.R con la configuración de grises de
+#  4) MCMC: mcmc_gmrf de 04_gmrf_grises.R con la configuración de grises de
 #     30_ejecutar.R copiada abajo (previas, inicios dispersos, semillas 1-3, pasos,
 #     n_iter = 30 000, burn = 1000, píxeles monitoreados con semilla 4242).
 #  5) Evaluación frente al x sintético: cobertura de theta y sigma0^2, ESS, R-hat,
@@ -26,7 +26,7 @@
 # Salidas: output/sintetico_gmrf.rds y figuras/sintetico_gmrf.png.
 
 source("01_grafo.R")
-source("03_gmrf_grises.R")
+source("04_gmrf_grises.R")
 dir.create("output", showWarnings = FALSE)
 dir.create("figuras", showWarnings = FALSE)
 

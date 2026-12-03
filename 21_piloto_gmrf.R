@@ -6,7 +6,7 @@
 # La imagen original solo se usa para contaminar; aquí NO se calcula ninguna métrica.
 
 source("01_grafo.R")
-source("03_gmrf_grises.R")
+source("04_gmrf_grises.R")
 dir.create("output", showWarnings = FALSE)
 dir.create("figuras", showWarnings = FALSE)
 

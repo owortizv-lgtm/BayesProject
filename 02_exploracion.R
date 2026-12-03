@@ -1,5 +1,5 @@
 # Exploración de las imágenes originales (actividad 3.1 de caso.Rmd) ----------
-# Uso: Rscript 11_exploracion.R (desde la raíz del proyecto).
+# Uso: Rscript 02_exploracion.R (desde la raíz del proyecto).
 # Solo describe las imágenes: nada de aquí se usa para elegir hiperparámetros,
 # valores iniciales ni configuración del MCMC (los modelos ya están corridos).
 # Salidas: figuras/exploracion_imagenes.png, figuras/exploracion_distribuciones.png

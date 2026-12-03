@@ -9,7 +9,7 @@
 # (log sigma2 + log tau + log lambda), es decir, densidad en (log s2, log lam, log tau, mu).
 
 source("01_grafo.R")
-source("03_gmrf_grises.R")   # preparar_logdet (misma factorización simbólica que el MCMC)
+source("04_gmrf_grises.R")   # preparar_logdet (misma factorización simbólica que el MCMC)
 dir.create("figuras", showWarnings = FALSE)
 
 # Log posterior marginal ----------

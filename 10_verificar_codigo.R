@@ -8,9 +8,9 @@
 # Uso (desde la raíz del proyecto): Rscript 10_verificar_codigo.R
 
 source("01_grafo.R")
-source("02_ising.R")
-source("03_gmrf_grises.R")
-source("04_gmrf_rgb.R")
+source("03_ising.R")
+source("04_gmrf_grises.R")
+source("05_gmrf_rgb.R")
 
 ok <- function(cond, txt) {
      if (!isTRUE(cond)) stop("FALLA: ", txt, call. = FALSE)

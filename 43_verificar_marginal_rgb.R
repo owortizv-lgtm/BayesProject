@@ -13,7 +13,7 @@
 #   log|Q| = 3 log|I + lambda L| + P log|Omega|,  log|N| = -P log|Sigma|.
 
 source("01_grafo.R")
-source("04_gmrf_rgb.R")
+source("05_gmrf_rgb.R")
 
 # log p(y | theta) con Cholesky disperso de Qp (3P x 3P) ----------
 log_marginal_rgb <- function(Y, g, Sigma, Omega, mu, lambda) {
@@ -100,7 +100,7 @@ if (sys.nframe() == 0) {
                r  <- readRDS(archivo)
                Y  <- r$Y; g <- construir_grafo(r$config$M, r$config$N); h <- r$config$hiper
                rs <- r$diagnosticos$resumen
-               th_mcmc <- theta_plugin_rgb(rs)                  # sobre la cresta (04_gmrf_rgb.R)
+               th_mcmc <- theta_plugin_rgb(rs)                  # sobre la cresta (05_gmrf_rgb.R)
                lam_hat <- th_mcmc$lambda
                S6 <- function(p, col) theta_plugin_rgb(rs, col)[[p]]
                obj <- function(v) {

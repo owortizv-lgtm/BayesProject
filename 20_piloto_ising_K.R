@@ -18,7 +18,7 @@
 # output/ising_sensK<K>.rds con la tabla combinada.
 
 source("01_grafo.R")
-source("02_ising.R")
+source("03_ising.R")
 
 # Configuración ----------
 Ks         <- c(10, 30, 100)

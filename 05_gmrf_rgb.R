@@ -61,7 +61,7 @@ contaminar_rgb <- function(X0, sigma0, seed) {
 }
 
 # Píxeles monitoreados ----------
-# Fuente única: 03_gmrf_grises.R. Solo si no está cargada se define aquí la misma función
+# Fuente única: 04_gmrf_grises.R. Solo si no está cargada se define aquí la misma función
 # (4 esquinas, centro y 7 al azar con semilla 4242; no depende de la imagen).
 if (!exists("definir_pix_monitor", mode = "function")) {
      definir_pix_monitor <- function(M, N, n_extra = 7, seed = 4242) {
@@ -368,7 +368,7 @@ metricas_rgb <- function(X_hat, X0, Y) {
 }
 
 # Diagnósticos ----------
-# metricas_mcmc (ESS, EEMC, CVMC): fuente única en 02_ising.R; solo si no está cargada se
+# metricas_mcmc (ESS, EEMC, CVMC): fuente única en 03_ising.R; solo si no está cargada se
 # define aquí la misma función.
 if (!exists("metricas_mcmc", mode = "function")) {
      metricas_mcmc <- function(x) {

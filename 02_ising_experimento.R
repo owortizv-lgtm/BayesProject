@@ -1,5 +1,5 @@
 source("01_grafo.R")
-source("02_ising.R")
+source("03_ising.R")
 library(coda)
 
 horse <- png::readPNG("imagenes/horse_binaria.png")
