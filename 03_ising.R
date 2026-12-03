@@ -174,7 +174,11 @@ diagnosticos_ising <- function(cadenas) {
                coda::mcmc(cbind(beta = f$BETA[post], rho = f$RHO[post], S = f$S[post]))))
           rhat <- coda::gelman.diag(lista, autoburnin = FALSE, multivariate = FALSE)$psrf
      }
-     list(resumen = resumen, por_cadena = por_cadena, rhat = rhat,
+     # Geweke (z por cadena; primeros 10 % vs últimos 50 % de la parte post-burn)
+     geweke <- t(sapply(cadenas, function(f)
+          coda::geweke.diag(coda::mcmc(cbind(beta = f$BETA[post], rho = f$RHO[post],
+                                             S = f$S[post])))$z))
+     list(resumen = resumen, por_cadena = por_cadena, rhat = rhat, geweke = geweke,
           ess_total = sapply(names(pars), function(p) sum(por_cadena[[p]][, "neff"])))
 }
 

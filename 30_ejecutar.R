@@ -23,6 +23,36 @@ etiq <- list(BETA = quote(beta), RHO = quote(rho), S = quote(S))
 
 # Ising: figuras (solo leen output/ising_*.rds) ----------
 fmt_rho <- function(r) sprintf("%.2f", r)   # rho0 con dos decimales en los títulos
+
+# Autocorrelación de las cadenas (figuras *_acf.png; las usan los tres modelos) ----------
+# ACF muestral por FFT: con relleno de ceros da lo mismo que stats::acf, pero es rápida en
+# cadenas largas (RGB: hasta 298 000 iteraciones post-burn).
+acf_fft <- function(x, lag_max) {
+     z <- x - mean(x)
+     a <- Re(fft(Mod(fft(c(z, numeric(length(z))))) ^ 2, inverse = TRUE))[seq_len(lag_max + 1)]
+     a[-1] / a[1]
+}
+# series: lista por escenario de listas por parámetro con la matriz (iter. post-burn x
+# cadenas); etiq: expresiones de los parámetros; tit: expresión de cada escenario.
+# Retardo máximo = 3 veces el tiempo de autocorrelación integrado (iteraciones / ESS por
+# cadena, promedio de las cadenas), entre 50 y 5000: se ve la caída hasta cerca de 0.
+figura_acf <- function(archivo, series, etiq, tit) {
+     n_esc <- length(series); n_par <- length(etiq)
+     png(archivo, width = 300 * n_par, height = 260 * n_esc)
+     par(mfrow = c(n_esc, n_par), mar = c(4, 4.5, 2.5, 1))
+     for (s in seq_len(n_esc)) for (p in names(etiq)) {
+          m    <- series[[s]][[p]]
+          ess  <- mean(apply(m, 2, function(v) coda::effectiveSize(coda::mcmc(v))))
+          if (!is.finite(ess) || ess <= 0) ess <- 1
+          lmax <- min(nrow(m) - 1, max(50, min(5000, ceiling(3 * nrow(m) / ess))))
+          A    <- apply(m, 2, acf_fft, lag_max = lmax)
+          matplot(seq_len(lmax), A, type = "l", lty = 1, col = seq_len(ncol(m)),
+                  ylim = c(min(0, A), 1), xlab = "Retardo", ylab = "ACF",
+                  main = bquote("ACF de" ~ .(etiq[[p]]) ~ "(" * .(tit[[s]]) * ")"))
+          abline(h = 0, lty = 2, col = "gray50")
+     }
+     invisible(dev.off())
+}
 figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
      res <- lapply(niveles, function(n) readRDS(sprintf("output/ising_%s.rds", n)))
      names(res) <- niveles
@@ -65,6 +95,13 @@ figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
           }
           invisible(dev.off())
      }
+     # autocorrelación de beta, rho y S (3 cadenas, post-burn; una fila por escenario)
+     figura_acf("figuras/ising_acf.png",
+                series = lapply(res, function(r) {
+                     post <- (r$config$burn + 1):r$config$n_iter
+                     lapply(setNames(names(etiq), names(etiq)), function(p)
+                          sapply(r$cadenas, function(f) f[[p]][post])) }),
+                etiq = etiq, tit = lapply(res, function(r) bquote(rho[0] == .(fmt_rho(r$config$rho0)))))
      # influencia de beta (desde output/ising_beta_fijo.rds)
      bf <- readRDS("output/ising_beta_fijo.rds")
      png("figuras/ising_beta_fijo.png", width = 900, height = 330)
@@ -82,8 +119,7 @@ figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
 # K = 10/30/100 ningún par lo cumplió; se amplió con K = 300 y K = 1000 sin usar x0
 # (resultados en output/ising_sensK*.rds). Las corridas con K = 100 se conservan
 # como *_K100.rds (sensibilidad).
-# n_iter / burn: burn = 2000 (margen conservador tras un ensayo previo con burn = 1000
-# en el que una cadena aún no se había estabilizado al inicio; no usa x0);
+# n_iter / burn: burn = 2000 porque con burn = 1000 una cadena tuvo Geweke alto;
 # 10 000 iteraciones post-burn por cadena. Iguales para los tres escenarios.
 # rho_ini de la cadena 1 POR ESCENARIO (lo que realmente se usó): en rho0 = 0.05 el
 # inicio original 0.05 coincidía con el valor verdadero (regla 2 de CLAUDE.md); ese
@@ -222,6 +258,13 @@ figuras_gmrf <- function(x0, M, N, niveles = escenarios_gmrf$nivel) {
           }
           invisible(dev.off())
      }
+     # autocorrelación de sigma2, mu, tau y lambda (3 cadenas, post-burn)
+     figura_acf("figuras/gmrf_acf.png",
+                series = lapply(res, function(r) {
+                     post <- (r$config$burn + 1):r$config$n_iter
+                     lapply(setNames(names(etiq_gmrf), names(etiq_gmrf)), function(p)
+                          sapply(r$cadenas, function(f) f[[p]][post])) }),
+                etiq = etiq_gmrf, tit = lapply(res, function(r) bquote(sigma[0] == .(fmt_sig(r$config$sigma0)))))
      # influencia de lambda (punto 4; solo ilustración): media condicional plug-in
      # E(X | y, theta_hat) con lambda fijo, NO la media posterior E(X | y);
      # el MSE es solo ilustrativo (no se usa para elegir nada).
@@ -477,6 +520,16 @@ figuras_rgb <- function(X0, M, N, niveles = escenarios_rgb$nivel) {
           traza("mu_B", quote(mu[B]))
           invisible(dev.off())
      }
+     # autocorrelación de diag(Sigma) y diag(lambda Omega) (3 cadenas, post-burn)
+     etiq_acf <- list(s11 = quote(Sigma[11]), s22 = quote(Sigma[22]), s33 = quote(Sigma[33]),
+                      lw11 = quote(lambda * Omega[11]), lw22 = quote(lambda * Omega[22]),
+                      lw33 = quote(lambda * Omega[33]))
+     figura_acf("figuras/rgb_acf.png",
+                series = lapply(res, function(r) {
+                     th <- lapply(r$cadenas, param_rgb, filas = (r$config$burn + 1):r$config$n_iter)
+                     lapply(setNames(names(etiq_acf), names(etiq_acf)), function(p)
+                          sapply(th, function(m) m[, p])) }),
+                etiq = etiq_acf, tit = lapply(res, tit_s))
      # cresta: log lambda frente a log omega_11 (3 cadenas, post-burn)
      png("figuras/rgb_cresta.png", width = 1100, height = 380)
      par(mfrow = c(1, 3), mar = c(4.5, 4.5, 2.5, 1))
