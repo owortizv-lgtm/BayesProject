@@ -1,0 +1,1281 @@
+---
+title: "Restauración bayesiana de imágenes con campos aleatorios de Markov: modelo de Ising y modelos gaussianos"
+author:
+  - Melissa Chaves Beltrán
+  - Owen Deybis Ortiz Velasquez
+date: "15 de diciembre de 2026"
+classoption: titlepage
+output:
+  pdf_document:
+    latex_engine: pdflatex
+    number_sections: true
+    citation_package: biblatex
+    keep_tex: false
+bibliography: referencias.bib
+biblio-style: apa
+fontsize: 11pt
+papersize: a4
+geometry: margin=2.5cm
+colorlinks: true
+secnumdepth: 3
+linkcolor: blue
+citecolor: blue
+urlcolor: blue
+nocite: |
+  @besag1975, @gelman1998, @onsager1944, @alquier2016
+header-includes: |
+  \usepackage[spanish,es-noshorthands]{babel}
+  \DeclareLanguageMapping{spanish}{spanish-apa}
+  \usepackage{amsmath,amssymb,amsthm}
+  \usepackage{booktabs,float,caption,enumitem,xcolor,multirow,csquotes,adjustbox}
+  \usepackage{algorithm,algorithmic}
+  \floatname{algorithm}{Algoritmo}
+  \renewcommand{\algorithmicrequire}{\textbf{Entrada:}}
+  \renewcommand{\algorithmicensure}{\textbf{Salida:}}
+  \renewcommand{\algorithmicfor}{\textbf{para}}
+  \renewcommand{\algorithmicdo}{\textbf{hacer}}
+  \renewcommand{\algorithmicendfor}{\textbf{fin para}}
+  \renewcommand{\algorithmicif}{\textbf{si}}
+  \renewcommand{\algorithmicthen}{\textbf{entonces}}
+  \renewcommand{\algorithmicendif}{\textbf{fin si}}
+  \addto\captionsspanish{\renewcommand{\tablename}{Tabla}\renewcommand{\appendixname}{Apéndice}}
+  \captionsetup{font=small,labelfont=bf}
+  \floatplacement{figure}{H}
+  \floatplacement{table}{H}
+  \DeclareDelimFormat[parencite]{finalnamedelim}{\addspace y\space}
+  \DeclareDelimFormat[bib,biblist]{finalnamedelim}{\ifthenelse{\value{listcount}>\maxprtauth}{}{\addspace y\space}}
+  \AtBeginDocument{\title{\includegraphics[width=0.6\textwidth]{logo_unal.png}\\[2.5cm]Restauración bayesiana de imágenes con campos aleatorios de Markov: modelo de Ising y modelos gaussianos\\[0.6cm]{\large Caso de estudio de Estadística Bayesiana}\\[1.5cm]}}
+  \AtBeginDocument{\author{Melissa Chaves Beltrán\hspace{3em}Owen Deybis Ortiz Velasquez\\[4pt]\normalsize Estadística Bayesiana, Universidad Nacional de Colombia\\\normalsize Profesor: Juan Sosa}}
+  \newcommand{\E}{\mathsf{E}}
+  \setlength{\parskip}{2pt}
+---
+
+```{r setup, include = FALSE}
+# Todas las cifras, tablas y frases que dependen de los resultados se calculan aquí a
+# partir de output/*.rds (vía tablas.R). El directorio de trabajo es informe/.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.pos = "H",
+                      fig.align = "center", out.width = "0.88\\linewidth")
+options(knitr.kable.NA = "--", scipen = 999)
+source("tablas.R")
+suppressMessages(source("../01_grafo.R"))
+D  <- cargar_datos()
+X0 <- cargar_originales()
+G  <- construir_grafo(M = 128, N = 128)
+P  <- G$P
+```
+
+```{r derivados, include = FALSE}
+# Escenarios y accesos cortos ----------
+ISI <- D$ising; im <- D$ising_met
+GM  <- D$gmrf;  gm <- D$gmrf_met
+RG  <- D$rgb;   rmet <- D$rgb_met
+rho0s <- im$rho0; sig0s <- gm$sigma0
+E_isi <- sprintf("$\\rho_0 = %s$", fmt(rho0s, 2))
+E_gau <- sprintf("$\\sigma_0 = %s$", fmt(sig0s, 2))
+beta_c <- 0.5 * log(1 + sqrt(2))                        # valor crítico de la red infinita
+
+# Grafo ----------
+n_ar  <- nrow(G$aristas)
+tab_d <- table(G$d)
+
+# Bordes de la imagen verdadera (solo para evaluar) y errores por zona ----------
+bor_bin  <- mascara_borde(X0$bin,  G$aristas, P, 0)
+bor_gris <- mascara_borde(X0$gris, G$aristas, P, 0.1)
+bor_rgb  <- mascara_borde(X0$rgb,  G$aristas, P, 0.1)
+err_zona <- do.call(rbind, c(
+     lapply(NIV_ISING, function(n) { r <- ISI[[n]]
+          eh <- r$x_hat != X0$bin; ey <- r$y != X0$bin
+          data.frame(modelo = "Ising", nivel = n, borde = mean(bor_bin),
+                     y_b = mean(ey[bor_bin]), h_b = mean(eh[bor_bin]),
+                     y_i = mean(ey[!bor_bin]), h_i = mean(eh[!bor_bin])) }),
+     lapply(NIV_GAUSS, function(n) { r <- GM[[n]]
+          eh <- (r$x_hat - X0$gris)^2; ey <- (r$y - X0$gris)^2
+          data.frame(modelo = "GMRF grises", nivel = n, borde = mean(bor_gris),
+                     y_b = mean(ey[bor_gris]), h_b = mean(eh[bor_gris]),
+                     y_i = mean(ey[!bor_gris]), h_i = mean(eh[!bor_gris])) }),
+     lapply(NIV_GAUSS, function(n) { r <- RG[[n]]
+          eh <- rowMeans((r$X_hat - X0$rgb)^2); ey <- rowMeans((r$Y - X0$rgb)^2)
+          data.frame(modelo = "GMRF RGB", nivel = n, borde = mean(bor_rgb),
+                     y_b = mean(ey[bor_rgb]), h_b = mean(eh[bor_rgb]),
+                     y_i = mean(ey[!bor_rgb]), h_i = mean(eh[!bor_rgb])) })))
+err_zona$esc <- c(E_isi, E_gau, E_gau)
+
+# Cobertura de los IC 95 % de los píxeles monitoreados ----------
+cov_g <- sapply(NIV_GAUSS, function(n) cobertura_monitor(GM[[n]]$pix_monitor, X0$gris))
+cov_r <- sapply(NIV_GAUSS, function(n) cobertura_monitor(RG[[n]]$pix_monitor, X0$rgb))
+
+# Σ frente a σ0² I_3 ----------
+cubre_sigma <- sapply(seq_along(NIV_GAUSS), function(k) {
+     rs <- RG[[NIV_GAUSS[k]]]$diagnosticos$resumen
+     v  <- c(s11 = sig0s[k]^2, s21 = 0, s31 = 0, s22 = sig0s[k]^2, s32 = 0, s33 = sig0s[k]^2)
+     sum(rs[names(v), "q2.5"] <= v & v <= rs[names(v), "q97.5"]) })
+
+# Frecuencias propias de L (suma de Kronecker de dos caminos): e = l_p + l_q ----------
+ev1 <- function(n) 2 - 2 * cos(pi * (0:(n - 1)) / n)
+ev  <- sort(as.vector(outer(ev1(128), ev1(128), "+")))
+
+# Ruido realizado frente al nominal (se usa Y guardada en los .rds) ----------
+sd_g  <- sapply(NIV_GAUSS, function(n) sd(GM[[n]]$y - X0$gris))
+sd_r  <- sapply(NIV_GAUSS, function(n) sd(as.vector(RG[[n]]$Y - X0$rgb)))
+cor_r <- sapply(NIV_GAUSS, function(n) { R <- cor(RG[[n]]$Y - X0$rgb); max(abs(R[upper.tri(R)])) })
+n_cont <- im$c_obs                                      # proporción realmente contaminada
+
+# Ganancias frente a y ----------
+gan_isi <- data.frame(y = 1 - im$referencia_y, h = 1 - im$prop_recuperada)
+gan_isi$red <- 1 - gan_isi$h / gan_isi$y
+g_gm <- gm$snr_restaurada - gm$snr_y
+rg_gl <- rmet[rmet$ambito == "global", ]
+g_rg <- rg_gl$snr_restaurada - rg_gl$snr_y
+
+# Iteraciones útiles por cadena necesarias para ESS combinado 400 (corrida previa de grises)
+r10 <- D$gmrf_10k$sig05
+it_nec_g <- ceiling(400 / (r10$diag$ess_total["sigma2"] / (3 * (r10$config$n_iter - r10$config$burn))) / 3 / 1000) * 1000
+
+# Ayudas de texto ----------
+n_it_r20 <- RG$sig20$config$n_iter
+crit_r   <- sapply(NIV_GAUSS, function(n) sum(RG[[n]]$criterio$cumple))
+n_crit   <- nrow(RG$sig20$criterio)
+```
+
+\begin{abstract}
+Se estudia la restauración bayesiana de tres imágenes de $128\times128$ píxeles (una silueta binaria, una fotografía en escala de grises y una fotografía RGB) contaminadas con tres niveles de ruido. Se ajustan un modelo de Ising, con muestreador de Gibbs y algoritmo de intercambio aproximado, un campo gaussiano markoviano univariado y su extensión multivariada, ambos con Gibbs y Metropolis--Hastings sobre matrices dispersas. La dependencia espacial reduce el error en todos los escenarios y la mejora crece con el ruido: con $\rho_0 = `r fmt(rho0s[3], 2)`$ la proporción de píxeles recuperados pasa de `r fmt(im$referencia_y[3], 4)` a `r fmt(im$prop_recuperada[3], 4)`, y con $\sigma_0 = `r fmt(sig0s[3], 2)`$ la relación señal-ruido aumenta `r fmt(g_gm[3], 2)` dB en grises y `r fmt(g_rg[3], 2)` dB en RGB. La distribución posterior, además de la restauración, entrega una medida de incertidumbre: en el modelo de Ising concentra la duda en los bordes, mientras que en los modelos gaussianos las desviaciones estándar posteriores son casi uniformes y los intervalos por píxel no están calibrados (infracobertura con ruido débil y en RGB, sobrecobertura en grises con ruido alto). Los parámetros de ruido se subestiman. Una prueba con datos generados por el propio GMRF en grises recupera el ruido y la cobertura nominal, de modo que el código y la verosimilitud están validados y la falta de calibración con la imagen real apunta a la previa. Se documentan los criterios de convergencia (el RGB con mayor ruido los cumple solo tras prolongar la corrida a `r nf(RG$sig20$config$n_iter)` iteraciones) y las decisiones de protocolo.
+\end{abstract}
+
+<!-- Tabla de contenido con enlaces (hyperref); en negro para no recargar la página -->
+```{=latex}
+{\hypersetup{linkcolor=black}\tableofcontents}
+\newpage
+```
+
+# Introducción
+
+Restaurar una imagen consiste en recuperar la imagen limpia $\boldsymbol{X}$ a partir de una versión contaminada $\boldsymbol{Y}$. Sin información adicional, el problema está mal planteado: muchas imágenes son compatibles con la observación. Los campos aleatorios de Markov resuelven esta ambigüedad con una previa que asigna mayor probabilidad a imágenes en las que los píxeles vecinos se parecen [@besag1974; @besag1986; @geman1984]. La distribución posterior combina esa previa con el modelo de ruido y permite, además de estimar la imagen, cuantificar la incertidumbre sobre cada píxel y sobre los parámetros que gobiernan el suavizado y el ruido.
+
+La pregunta que guía este trabajo es: *¿cuánto mejora la restauración al incorporar dependencia espacial y qué información aporta la distribución posterior cuando aumenta el ruido?* Para responderla se analizan tres imágenes de referencia de `scikit-image` [@vanderwalt2014] con tres niveles de contaminación cada una:
+
+* una silueta **binaria** (`horse`), con un modelo de Ising y ruido de cambio de estado con probabilidad $\rho_0\in\{`r paste(fmt(rho0s, 2), collapse = ", ")`\}$;
+* una fotografía en **escala de grises** (`camera`), con un campo gaussiano markoviano (GMRF) univariado y ruido gaussiano de desviación $\sigma_0\in\{`r paste(fmt(sig0s, 2), collapse = ", ")`\}$;
+* una fotografía **RGB** (`astronaut`), con un GMRF multivariado que modela la dependencia entre los tres canales, con los mismos niveles $\sigma_0$.
+
+La inferencia se hace con métodos MCMC [@sosa_bayesian_way]: muestreo de Gibbs por tablero de ajedrez, algoritmo de intercambio aproximado para la constante de normalización del modelo de Ising [@moller2006; @murray2006; @liang2010], Metropolis--Hastings para los parámetros de suavidad con determinantes calculados por factorización de Cholesky dispersa [@rue2005; @chen2008] y un movimiento de escala adicional en el modelo multivariado [@liu2000].
+
+El documento se organiza así. La Sección \ref{sec:datos} describe el grafo, la contaminación y la exploración de las imágenes; las Secciones \ref{sec:ising}, \ref{sec:gris} y \ref{sec:rgb} presentan, para cada modelo, la formulación, el algoritmo, los hiperparámetros, la convergencia y los resultados de los tres escenarios; la Sección \ref{sec:incert} analiza la incertidumbre, su calibración y una prueba sintética; la Sección \ref{sec:disc} compara los modelos y responde la pregunta central; y la Sección \ref{sec:repro} recoge lo necesario para reproducir los resultados. El Apéndice \ref{ap:derivaciones} reúne las derivaciones y el Apéndice \ref{ap:diag} los diagnósticos completos y el material complementario. Las cifras y tablas se calculan al renderizar el informe a partir de `output/*.rds`; las únicas afirmaciones que no provienen de ellos son las caracterizaciones cualitativas del auditor interno, citadas como tales. Se usa el punto como separador decimal.
+
+# Datos y representación {#sec:datos}
+
+## Grafo de vecindad y matriz Laplaciana
+
+Una imagen de $M\times N$ píxeles se representa con un grafo cuyos $P = MN$ vértices son los píxeles y cuyas aristas conectan píxeles que comparten un lado (cuatro vecinos). Los píxeles se ordenan por columnas (`as.vector`), de modo que el píxel $(i,j)$ ocupa la posición $i + (j-1)M$, en todo el código. Con $\mathbf{A}$ la matriz de adyacencia, $\mathbf{D} = \operatorname{diag}(d_1,\dots,d_P)$ la matriz de grados y $\mathbf{L} = \mathbf{D} - \mathbf{A}$ la Laplaciana, las tres se construyen como matrices dispersas (`Matrix::dgCMatrix`). Para $128\times128$ se tienen $P = `r P`$ vértices y `r n_ar` aristas, y $\mathbf{L}$ tiene `r Matrix::nnzero(G$L)` entradas no nulas (de $`r P`^2$ posibles). La Tabla \ref{tab:grafo} del Apéndice \ref{ap:diag} verifica los grados esperados: cuatro esquinas con dos vecinos, los píxeles de borde con tres y los interiores con cuatro. Además se comprobó que $\mathbf{A}$ coincide con una construcción independiente mediante sumas de Kronecker, que es simétrica y binaria, que $\mathbf{L}\boldsymbol{1} = \boldsymbol{0}$ y que los autovalores de $\mathbf{L}$ coinciden con los de la fórmula analítica en una malla pequeña.
+
+
+La imagen RGB se guarda como una matriz $P\times3$ cuyas columnas son los canales R, G y B, con el mismo orden de píxeles; la reconstrucción a arreglo $M\times N\times3$ se verificó como inversa exacta. Para la precisión $\mathbf{Q} = (\mathbf{I}_P + \lambda\mathbf{L})\otimes\mathbf{\Omega}$ de la formulación del Apéndice \ref{ap:derivaciones} (que apila las tres componentes por píxel), el código apila por canal, lo que equivale a $\mathbf{\Omega}\otimes(\mathbf{I}_P + \lambda\mathbf{L})$ por una permutación de las coordenadas. El determinante y la forma cuadrática no cambian, y la factorización dispersa solo opera sobre la matriz $P\times P$.
+
+## Contaminación y semillas
+
+En la imagen binaria se codifica $0$ (negro) como $+1$ y $1$ (blanco) como $-1$, de modo que $\pi_i = \Pr(X_i = +1\mid\boldsymbol{y})$ es la probabilidad de que el píxel sea negro. La contaminación cambia el estado de cada píxel con probabilidad $\rho_0$. En las imágenes gaussianas se suma ruido $\mathsf{N}(0,\sigma_0^2)$ independiente en cada píxel (y en cada canal, con $\sigma_0^2\mathbf{I}_3$ en RGB). Los datos contaminados **no se recortan** a $[0,1]$ durante la inferencia ni en las métricas; el recorte solo se aplica al visualizar.
+
+Se generó **una sola realización de ruido por escenario**, con una semilla fijada de antemano (Tabla \ref{tab:semillas}); no se probaron otras semillas. Las imágenes originales se usaron únicamente para contaminar y, después de la inferencia, para calcular errores; ni ellas ni los valores verdaderos de la simulación ($\rho_0$, $\sigma_0$, $\sigma_0^2\mathbf{I}_3$) se emplearon para elegir hiperparámetros, valores iniciales, número de iteraciones ni la realización del ruido.
+
+```{r semillas}
+sem <- data.frame(
+     mod = c("Ising", "GMRF grises", "GMRF RGB"),
+     s1 = sprintf("%s, %s, %s", c(ISI$rho05$config$seed_ruido, GM$sig05$config$seed_ruido, RG$sig05$config$seed_ruido),
+                  c(ISI$rho10$config$seed_ruido, GM$sig10$config$seed_ruido, RG$sig10$config$seed_ruido),
+                  c(ISI$rho20$config$seed_ruido, GM$sig20$config$seed_ruido, RG$sig20$config$seed_ruido)),
+     real = c(sprintf("%s contaminados", y_lista(pct(n_cont))),
+              sprintf("$\\hat\\sigma_{\\mathrm{emp}} = %s$", y_lista(fmt(sd_g, 4))),
+              sprintf("$\\hat\\sigma_{\\mathrm{emp}} = %s$", y_lista(fmt(sd_r, 4)))))
+sem$niv <- c(sprintf("$\\rho_0 = %s$", y_lista(fmt(rho0s, 2))), sprintf("$\\sigma_0 = %s$", y_lista(fmt(sig0s, 2))), sprintf("$\\sigma_0 = %s$", y_lista(fmt(sig0s, 2))))
+sem <- sem[, c("mod", "niv", "s1", "real")]
+names(sem) <- c("Modelo", "Niveles de ruido", "Semillas del ruido", "Ruido realizado (en el mismo orden)")
+tab(sem, "Semillas del ruido (una realización por escenario, en el orden de los niveles) y ruido efectivamente realizado.", align = "llll")
+```
+
+Las semillas de las cadenas MCMC son $1$, $2$ y $3$ (una por cadena, iguales en todos los escenarios y modelos), y los píxeles monitoreados de los GMRF (las cuatro esquinas, el centro y siete elegidos al azar) se fijaron con la semilla `r GM$sig10$config$seed_pix`. En las imágenes RGB, el ruido simulado tiene componentes independientes: la mayor correlación empírica en valor absoluto entre canales es `r fmt(max(cor_r), 4)`.
+
+## Exploración de las imágenes
+
+La Figura \ref{fig:exploracion_imagenes} muestra las tres imágenes originales y la Figura \ref{fig:exploracion_distribuciones} sus distribuciones de intensidad.
+
+```{r exploracion_imagenes, fig.cap = "Imágenes originales de $128\\times128$ píxeles: silueta binaria (\\texttt{horse}), escala de grises (\\texttt{camera}) y RGB (\\texttt{astronaut}).", out.width = "0.75\\linewidth"}
+knitr::include_graphics(f_fig("exploracion_imagenes.png"))
+```
+
+```{r exploracion_distribuciones, fig.cap = "Exploración de las representaciones: (a) frecuencias de los valores binarios, (b) histograma de intensidades en escala de grises y (c) distribuciones de intensidad de los canales R, G y B.", out.width = "0.78\\linewidth"}
+knitr::include_graphics(f_fig("exploracion_distribuciones.png"))
+```
+
+```{r explor_nums, include = FALSE}
+ex <- D$explor
+mg <- ex$marginales; ar <- ex$aristas
+```
+
+Las tres representaciones difieren así:
+
+* **Binaria.** Solo toma dos estados: `r pc(ex$binaria["prop_mas1"])` de los píxeles son negros ($+1$) y `r pc(ex$binaria["prop_menos1"])` blancos ($-1$). Es la más "espacial": solo el `r pc(ex$binaria["prop_aristas_discordantes"])` de las aristas conecta píxeles de distinto estado, de modo que la imagen se compone de dos regiones homogéneas separadas por un contorno.
+* **Escala de grises.** Es continua en $[0,1]$ (media `r fmt(mg["gris", "media"])`, desviación `r fmt(mg["gris", "de"])`) y multimodal: el histograma muestra tres concentraciones (tonos oscuros, medios y claros) que corresponden al abrigo, al césped y al cielo. Una proporción menor de aristas, `r pc(ar["gris", "prop_borde"])`, presenta saltos de intensidad superiores a $0.1$; el resto son transiciones suaves.
+* **RGB.** Son tres campos continuos con distribuciones distintas: el canal R está desplazado hacia valores altos (media `r fmt(mg["R", "media"])`, por el traje naranja), mientras que G y B son más bajos (`r fmt(mg["G", "media"])` y `r fmt(mg["B", "media"])`) y acumulan masa cerca de $0$ (fondo oscuro del casco y del espacio: entre `r pc(min(mg[c("R","G","B"), "prop_0"]), 1)` y `r pc(max(mg[c("R","G","B"), "prop_0"]), 1)` de los valores son exactamente $0$). Los canales están fuertemente correlacionados (R--G: `r fmt(ex$cor_rgb["R","G"], 2)`; R--B: `r fmt(ex$cor_rgb["R","B"], 2)`; G--B: `r fmt(ex$cor_rgb["G","B"], 2)`), lo que motiva una matriz $\mathbf{\Omega}$ completa y no diagonal. La proporción de aristas con saltos mayores que $0.1$ es de `r pc(min(ar[c("R","G","B"), "prop_borde"]), 1)` a `r pc(max(ar[c("R","G","B"), "prop_borde"]), 1)`, más del doble que en grises: la imagen tiene más textura y más bordes.
+
+En conjunto, el modelo de Ising puede basarse en un solo parámetro de acoplamiento porque la imagen es casi constante por zonas; en las imágenes continuas, en cambio, una única escala de suavidad debe describir a la vez regiones planas y bordes abruptos, hecho que se discutirá en las Secciones \ref{sec:gris}, \ref{sec:rgb} y \ref{sec:incert}.
+
+## Dependencia exclusiva de los vecinos {#sec:nota_comun}
+
+```{r bloques, include = FALSE}
+# Respuestas conceptuales: se extraen de teoria_respuestas.tex (fuente única, sin modificar)
+# entre marcadores \subsection*{...}; se escriben a archivos temporales y se incluyen con \input.
+lin  <- readLines(file.path(RAIZ, "teoria_respuestas.tex"), encoding = "UTF-8")
+sub  <- grep("^\\\\subsection\\*\\{", lin)
+fin  <- grep("^% Referencias sugeridas", lin)
+lim  <- c(sub, fin[1] - 1)
+dir_tmp <- tempdir()
+bloque <- function(i) {
+     l <- lin[(lim[i] + 1):(lim[i + 1] - 1)]
+     l <- gsub("están en \\texttt{teoria.tex}", "están en el Apéndice~\\ref{ap:derivaciones}", l, fixed = TRUE)
+     l <- gsub("\\texttt{teoria.tex}", "Apéndice~\\ref{ap:derivaciones}", l, fixed = TRUE)
+     l <- gsub("nota común anterior", "Sección~\\ref{sec:nota_comun}", l, fixed = TRUE)
+     l <- gsub("se declara en la sección de metodología", "se declara en la Sección~\\ref{sec:ising_hiper}", l, fixed = TRUE)
+     f <- file.path(dir_tmp, sprintf("resp_%d.tex", i))
+     writeLines(l, f, useBytes = TRUE)
+     f
+}
+f_resp <- vapply(1:4, bloque, character(1))
+entrada <- function(f) cat(sprintf("\n\\input{%s}\n\n", f))
+```
+
+```{r nota_comun, results = "asis"}
+entrada(f_resp[1])
+```
+
+# Modelo de Ising: imagen binaria {#sec:ising}
+
+## Modelo y distribución posterior
+
+Con $\boldsymbol{X}\in\{-1,+1\}^P$ la imagen verdadera, el modelo es
+$$
+\Pr(Y_i = y_i\mid X_i = x_i,\rho) = \begin{cases}1-\rho,& y_i = x_i,\\ \rho,& y_i\neq x_i,\end{cases}
+\qquad
+p(\boldsymbol{x}\mid\beta) = \frac{\exp\{\beta S(\boldsymbol{x})\}}{Z(\beta)},\quad S(\boldsymbol{x}) = \sum_{i\sim j}x_ix_j,
+$$
+con $\beta\sim\mathsf{G}(a_\beta,b_\beta)$ y $\rho\sim\mathsf{Beta}(a_\rho,b_\rho)$ truncada en $(0,\tfrac12)$. La posterior conjunta es
+$$
+p(\boldsymbol{x},\beta,\rho\mid\boldsymbol{y}) \propto \Big[\prod_{i=1}^{P}(1-\rho)^{\mathbb{I}(y_i = x_i)}\rho^{\mathbb{I}(y_i\neq x_i)}\Big]\frac{e^{\beta S(\boldsymbol{x})}}{Z(\beta)}\,\beta^{a_\beta-1}e^{-b_\beta\beta}\,\rho^{a_\rho-1}(1-\rho)^{b_\rho-1}\,\mathbb{I}\big(0<\rho<\tfrac12\big).
+$$
+Sus condicionales completas, derivadas en el Apéndice \ref{ap:derivaciones}, son:
+
+* $X_i\mid\cdot$ es Bernoulli: $\Pr(X_i=+1\mid\cdot) = \sigma(\eta_i)$, con $\sigma$ la función logística y $\eta_i = 2\beta\sum_{j\in N_i}x_j + y_i\log\frac{1-\rho}{\rho}$. Depende solo de $y_i$, de los vecinos de $i$ y de $(\beta,\rho)$.
+* $\rho\mid\cdot\sim\mathsf{Beta}\big(a_\rho + \sum_i\mathbb{I}(y_i\neq x_i),\, b_\rho+\sum_i\mathbb{I}(y_i = x_i)\big)$ truncada en $(0,\tfrac12)$: distribución conocida.
+* $p(\beta\mid\cdot)\propto \beta^{a_\beta-1}Z(\beta)^{-1}\exp\{-\beta(b_\beta - S(\boldsymbol{x}))\}$: no es una distribución conocida porque $Z(\beta)$ rompe la conjugación.
+
+## Constante de normalización y algoritmo de intercambio {#sec:ising_teoria}
+
+```{r resp_ising, results = "asis"}
+entrada(f_resp[2])
+```
+
+Tres de las afirmaciones anteriores se apoyan en resultados de este trabajo y no solo en argumentos cualitativos. Primero, las medias posteriores de $\beta$ (`r ym(fmt(im$beta_media, 3))` para $\rho_0 = `r paste(fmt(rho0s, 2), collapse = ", ")`$) `r if (all(im$beta_media > beta_c)) "superan" else "no superan siempre"` el valor crítico $\beta_c\approx `r fmt(beta_c, 4)`$ de la red infinita; la extrapolación de ese valor a la red finita de $128\times128$ con frontera libre es solo orientativa. Segundo, la tendencia monótona de $\hat\beta$ con $K$ (Tabla \ref{tab:ising_sensK} del Apéndice \ref{ap:diag}) es lo único verificado del argumento sobre la dirección del sesgo; el mecanismo (subestimación de $S(\boldsymbol{x}^*)$ con arranque en caliente) no se contrastó con una corrida de intercambio exacto ni con un arranque aleatorio, y la frase "cota superior" debe leerse con esa salvedad. Tercero, no se ejecutó una variante con arranque independiente de $\boldsymbol{x}^*$, y la inexistencia de una forma cerrada utilizable de $Z(\beta)$ para la red finita con frontera libre es una afirmación bibliográfica que no se verificó aquí.
+
+## Algoritmo
+
+El Algoritmo \ref{alg:ising} resume el muestreador. La actualización de los píxeles usa el tablero de ajedrez: los píxeles de un mismo color no son vecinos, de modo que se actualizan simultáneamente, con operaciones vectorizadas en `R`. La imagen auxiliar $\boldsymbol{x}^*$ se inicia en el $\boldsymbol{x}$ vigente y recibe $K$ barridos con parámetro $\beta^*$ y sin usar $\boldsymbol{y}$, siguiendo el esquema de doble Metropolis--Hastings de @liang2010.
+
+\begin{algorithm}[H]
+\caption{Gibbs por tablero de ajedrez y algoritmo de intercambio aproximado para el modelo de Ising.}\label{alg:ising}
+\begin{algorithmic}[1]
+\REQUIRE $\boldsymbol{y}$, $K$, hiperparámetros, $\delta$ inicial, $(\beta,\rho)$ inicial, iteraciones $T$, calentamiento $T_0$
+\STATE $\boldsymbol{x}\leftarrow\boldsymbol{y}$
+\FOR{$t=1,\dots,T$}
+\FOR{color $c\in\{0,1\}$ del tablero}
+\STATE para cada píxel $i$ de color $c$: $\eta_i\leftarrow 2\beta\sum_{j\in N_i}x_j+y_i\log\frac{1-\rho}{\rho}$ y $x_i\leftarrow+1$ con probabilidad $\sigma(\eta_i)$, $-1$ en otro caso
+\ENDFOR
+\STATE $m\leftarrow\#\{i: x_i\neq y_i\}$; simular $\rho\sim\mathsf{Beta}(a_\rho+m,\,b_\rho+P-m)$ truncada en $(0,\tfrac12)$
+\STATE proponer $\beta^*\leftarrow\beta+\varepsilon$, con $\varepsilon\sim\mathsf{N}(0,\delta^2)$
+\IF{$\beta^*>0$}
+\STATE $\boldsymbol{x}^*\leftarrow\boldsymbol{x}$ y aplicar $K$ barridos de Gibbs por tablero con parámetro $\beta^*$ y sin datos ($\eta_i=2\beta^*\sum_{j\in N_i}x^*_j$)
+\STATE $\log r\leftarrow\log p(\beta^*)-\log p(\beta)+(\beta^*-\beta)\{S(\boldsymbol{x})-S(\boldsymbol{x}^*)\}$
+\IF{$\log U\le\min\{0,\log r\}$, con $U\sim\mathsf{U}(0,1)$}
+\STATE $\beta\leftarrow\beta^*$
+\ENDIF
+\ENDIF
+\IF{$t\le T_0$ y $t$ múltiplo de 50}
+\STATE ajustar $\delta$ si la tasa de aceptación del lote queda fuera de $[0.20,0.40]$
+\ENDIF
+\IF{$t>T_0$}
+\STATE acumular $\mathbb{I}(x_i=+1)$ para estimar $\pi_i$
+\ENDIF
+\ENDFOR
+\ENSURE $\hat\pi_i$ (promedio de las indicadoras) y $\hat x_i=+1$ si $\hat\pi_i>\tfrac12$, $-1$ en otro caso
+\end{algorithmic}
+\end{algorithm}
+
+## Hiperparámetros, valores iniciales y elección de $K$ {#sec:ising_hiper}
+
+```{r ising_hiper}
+h <- ISI$rho10$config$hiper
+ht <- data.frame(
+     p = c("$\\beta$", "$\\rho$", "$\\delta$ (paso inicial)"),
+     prev = c(sprintf("$\\mathsf{G}(%g, %g)$ (forma, tasa)", h$a_b, h$b_b),
+              sprintf("$\\mathsf{Beta}(%g, %g)$ en $(0,\\tfrac12)$", h$a_r, h$b_r),
+              sprintf("$%g$, adaptado solo en el calentamiento", h$delta_ini)),
+     just = c(sprintf("Soporte positivo; media %g y varianza %g, débilmente informativa y compatible con el rango habitual del acoplamiento en redes bidimensionales ($\\beta_c\\approx0.44$).", h$a_b / h$b_b, h$a_b / h$b_b^2),
+              "Uniforme en $(0,\\tfrac12)$: la restricción $\\rho<\\tfrac12$ identifica el sentido de la contaminación.",
+              "Caminata aleatoria normal; objetivo de aceptación $20$--$40\\%$; fijo después del calentamiento."))
+names(ht) <- c("Parámetro", "Previa / valor", "Justificación")
+tab(ht, "Previas y paso de propuesta del modelo de Ising (iguales en los tres escenarios).", align = c("l", "p{4.2cm}", "p{7.6cm}"), size = "footnotesize")
+```
+
+Se corrieron tres cadenas por escenario, con $\boldsymbol{x}$ inicial igual a $\boldsymbol{y}$, $\beta^{(0)}\in\{`r paste(fmt(ISI$rho10$config$inicios$beta0, 1), collapse = ", ")`\}$ y valores iniciales de $\rho$ dispersos (Tabla \ref{tab:ising_inicios} del Apéndice \ref{ap:diag}). Ningún valor inicial se tomó de la imagen original ni de los valores verdaderos de la simulación. Se usaron $T = `r ISI$rho10$config$n_iter`$ iteraciones con calentamiento $T_0 = `r ISI$rho10$config$burn`$ (por tanto, `r ISI$rho10$config$n_iter - ISI$rho10$config$burn` iteraciones útiles por cadena). El calentamiento de $2000$ iteraciones se escogió porque con $1000$ una de las cadenas mostró un estadístico de Geweke elevado en un ensayo previo; es una decisión basada en un diagnóstico del muestreo, no en la imagen verdadera.
+
+
+```{r ising_nota_ini, results = "asis"}
+ci <- D$ising_ini005
+coin <- any(abs(ISI$rho05$config$inicios$rho_ini - rho0s[1]) < 1e-12) || any(abs(ISI$rho10$config$inicios$rho_ini - rho0s[2]) < 1e-12) || any(abs(ISI$rho20$config$inicios$rho_ini - rho0s[3]) < 1e-12)
+if (coin) {
+     cat(pend("algún $\\rho^{(0)}$ coincide con $\\rho_0$ (infringe la regla de no usar valores verdaderos como inicio)"), "\n")
+} else if (!is.null(ci) && ci$post_burn_ident && all(ci$n_dif[2:3] == 0)) {
+     cat(sprintf("En $\\rho_0 = 0.05$ el inicio original de $\\rho$ en la cadena 1 era $%s$, igual a $\\rho_0$, lo que contradice la regla de no usar valores verdaderos como valores iniciales; por eso el escenario se repitió con $\\rho^{(0)} = %s$ (misma semilla de ruido y mismas semillas de cadena), y es la repetición la que se informa. La comparación con la corrida original es una prueba de insensibilidad al inicio y no una corrida distinta: las cadenas 2 y 3 son idénticas bit a bit, y la cadena 1 solo difiere en $\\rho$ y $S$ de las iteraciones 1 a %d; desde entonces las trayectorias se acoplan exactamente, porque con números aleatorios comunes $\\rho\\mid\\boldsymbol{x}$ no depende del valor previo de $\\rho$. Todo lo posterior al calentamiento coincide en ambas corridas.\n\n",
+                 fmt(ci$rho_ini_b[1], 2), fmt(ci$rho_ini_a[1], 2), ci$n_dif[1]))
+}
+```
+
+**Elección de $K$ y desviación del protocolo.** El número de barridos $K$ de la imagen auxiliar controla la calidad de la aproximación. Se declaró de antemano, antes de correr, el siguiente criterio con el escenario $\rho_0 = `r fmt(D$ising_sensK$config$rho0, 2)`$ y una cadena: se elige el menor $K$ tal que, frente al $K$ siguiente, el cambio relativo de la media de $\beta$ sea menor que $2\%$, el de cada extremo del intervalo de $95\%$ menor que $3\%$ y el de la tasa de aceptación menor que $0.10$. La grilla original, $K\in\{10,30,100\}$, **no cumplió el criterio** en ningún par, y la regla de respaldo ("tomar el mayor $K$") habría dado $K=100$. Por eso se **amplió la grilla** con $K=300$ y $K=1000$ sin usar la imagen original (solo $\beta$ y la tasa de aceptación). Esta ampliación es una desviación del protocolo declarado y se informa expresamente. Solo el par $300$--$1000$ cumple el criterio (Tabla \ref{tab:ising_sensK} del Apéndice \ref{ap:diag}), de modo que se adoptó $K = `r ISI$rho10$config$K`$.
+
+
+```{r ising_dk}
+dK <- (D$ising_sensK$tabla$media_beta[4] - D$ising_sensK$tabla$media_beta[5])
+dK_ic <- D$ising_sensK$tabla$beta_q97.5[4] - D$ising_sensK$tabla$beta_q2.5[4]
+dK100 <- data.frame(db = im$beta_media - D$ising_K100$beta_media, dr = im$rho_media - D$ising_K100$rho_media,
+                    dp = im$prop_recuperada - D$ising_K100$prop_recuperada)
+```
+
+El sesgo residual no es despreciable: entre $K = 300$ y $K = 1000$ la media de $\beta$ baja `r fmt(dK, 3)`, cantidad superior al error Monte Carlo de la media, y equivalente a cerca de la mitad del semiancho del intervalo de $95\%$ (`r fmt(dK_ic / 2, 3)`). Por ello, los intervalos de $\beta$ que se reportan son **condicionales a la aproximación con $K = 300$** y probablemente sobrestiman ligeramente el valor del algoritmo exacto. La conclusión sobre la restauración es robusta a $K$: al pasar de $K = 100$ a $K = 300$ en los tres escenarios, $\hat\beta$ cambia (en valor absoluto) entre `r fmt(min(abs(dK100$db)), 3)` y `r fmt(max(abs(dK100$db)), 3)`, $\hat\rho$ entre `r fmt(min(abs(dK100$dr)), 4)` y `r fmt(max(abs(dK100$dr)), 4)` y la proporción recuperada a lo sumo en `r fmt(max(abs(dK100$dp)), 4)`; $\hat\beta$ y $\hat\rho$ `r if (all(dK100$db < 0) && all(dK100$dr < 0)) "disminuyen" else "no disminuyen siempre"` con $K$.
+
+## Convergencia
+
+```{r ising_conv}
+fila_isi <- function(n) {
+     d <- ISI[[n]]$diagnosticos
+     pc_ <- d$por_cadena$beta[, "neff"]
+     c(sprintf("%s / %s / %s", fmt(ISI[[n]]$tasa_acept[1], 2), fmt(ISI[[n]]$tasa_acept[2], 2), fmt(ISI[[n]]$tasa_acept[3], 2)),
+       sprintf("%s (%s)", fmt(max(d$rhat[, 1]), 3), fmt(max(d$rhat[, 2]), 3)),
+       sprintf("%s [%s]", fmt(d$ess_total["beta"], 0), paste(fmt(pc_, 0), collapse = "/")),
+       fmt(d$ess_total["rho"], 0), fmt(d$ess_total["S"], 0))
+}
+cv <- t(sapply(NIV_ISING, fila_isi))
+cv <- data.frame(c("Aceptación de $\\beta$ (por cadena)", "$\\hat R$ máx. (cota sup.)", "ESS $\\beta$ total [por cadena]", "ESS $\\rho$", "ESS $S$"), t(cv))
+names(cv) <- c("", E_isi)
+tab(cv, "Diagnósticos de convergencia del modelo de Ising (tres cadenas, 10\\,000 iteraciones útiles cada una).", align = "lccc", size = "footnotesize")
+```
+
+Se usa el mismo criterio que en los GMRF: ESS combinado de al menos $400$ y cota superior del $\hat R$ menor que $1.05$ para $\beta$, $\rho$ y $S$. Se cumple en `r sum(sapply(ISI, function(r) { d <- r$diagnosticos; sum(d$ess_total[c("beta", "rho", "S")] >= 400 & d$rhat[c("beta", "rho", "S"), 2] < 1.05) }))` de las `r 3 * length(ISI)` combinaciones (tres parámetros por escenario). La Tabla \ref{tab:ising_conv} resume los diagnósticos. El estadístico de Gelman--Rubin [@gelman1992] es como máximo `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$rhat))), 3)` (cota superior `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$rhat[, 2]))), 3)`) para $\beta$, $\rho$ y $S$ en los tres escenarios, y la tasa de aceptación de $\beta$ se mantiene entre `r fmt(min(sapply(ISI, function(r) min(r$tasa_acept))), 2)` y `r fmt(max(sapply(ISI, function(r) max(r$tasa_acept))), 2)`, dentro del rango objetivo. Los tamaños efectivos de muestra de $\beta$ son bajos por cadena (entre `r fmt(min(sapply(ISI, function(r) min(r$diagnosticos$por_cadena$beta[, "neff"]))), 0)` y `r fmt(max(sapply(ISI, function(r) max(r$diagnosticos$por_cadena$beta[, "neff"]))), 0)`), efecto de la autocorrelación de un paso de caminata aleatoria con intercambio aproximado; se reporta el ESS de cada cadena junto con el total, que es de al menos `r fmt(min(sapply(ISI, function(r) r$diagnosticos$ess_total["beta"])), 0)`. Las trazas y densidades de los tres escenarios (Figuras \ref{fig:ising_trazas_rho05}, \ref{fig:ising_trazas_rho10} y \ref{fig:ising_trazas_rho20}) y los diagnósticos completos están en el Apéndice \ref{ap:diag}.
+
+```{r ising_geweke}
+gz <- do.call(rbind, lapply(seq_along(NIV_ISING), function(k) { g <- ISI[[NIV_ISING[k]]]$diagnosticos$geweke
+     w <- which(abs(g) > 1.96, arr.ind = TRUE)
+     if (nrow(w) == 0) return(NULL)
+     data.frame(esc = rho0s[k], cad = w[, 1], par = colnames(g)[w[, 2]], z = g[w]) }))
+n_gz <- length(unlist(lapply(ISI, function(r) r$diagnosticos$geweke)))
+```
+
+Con el estadístico de Geweke [@geweke1992] se contrastaron $`r n_gz`$ combinaciones (escenario, cadena, parámetro), de las cuales `r if (is.null(gz)) 0 else nrow(gz)` superan $|z|=1.96$`r if (!is.null(gz)) paste0(" (", paste(sprintf("$\\rho_0=%s$, cadena %d, %s: $z=%s$", fmt(gz$esc, 2), gz$cad, ifelse(gz$par == "beta", "$\\beta$", ifelse(gz$par == "rho", "$\\rho$", "$S$")), fmt(gz$z, 2)), collapse = "; "), ")")`; con ese número de pruebas se esperan alrededor de `r fmt(0.05 * n_gz, 1)` por azar. El auditor interno examinó el caso de la cadena 1 con $\rho_0 = 0.20$: solo el primer bloque de $1000$ iteraciones queda algo por debajo de la media, sin tendencia posterior, y $\beta$ y $S$ están muy correlacionados, de modo que las pruebas no son independientes; la cota superior del $\hat R$ en ese escenario es `r fmt(max(ISI$rho20$diagnosticos$rhat[, 2]), 3)`. Se interpreta como fluctuación y no como falta de convergencia.
+
+
+## Resultados en los tres escenarios
+
+```{r ising_post}
+ip <- data.frame(
+     par = c("$\\beta$ media [IC 95 \\%]", "$\\rho$ media [IC 95 \\%]", "$\\rho_0$ (valor de simulación)",
+             "Proporción realmente contaminada", "$\\rho_0\\in$ IC 95 \\% de $\\rho$"),
+     rbind(
+          sprintf("%s [%s, %s]", fmt(im$beta_media, 4), fmt(im$beta_q2.5, 4), fmt(im$beta_q97.5, 4)),
+          sprintf("%s [%s, %s]", fmt(im$rho_media, 4), fmt(im$rho_q2.5, 4), fmt(im$rho_q97.5, 4)),
+          fmt(im$rho0, 2), fmt(im$c_obs, 4),
+          ifelse(im$rho_q2.5 <= im$rho0 & im$rho0 <= im$rho_q97.5, "sí", "no")))
+names(ip) <- c("", E_isi)
+tab(ip, "Posterior de los parámetros del modelo de Ising ($K=300$, tres cadenas combinadas).", align = "lccc", size = "footnotesize")
+```
+
+```{r ising_met}
+mt <- data.frame(
+     m = c("Proporción recuperada de $\\hat x$", "Proporción coincidente de $\\boldsymbol{y}$ (línea base)",
+           "Mejora (puntos porcentuales)", "Error de $\\hat x$", "Error de $\\boldsymbol{y}$", "Reducción relativa del error"),
+     rbind(fmt(im$prop_recuperada, 4), fmt(im$referencia_y, 4),
+           fmt(100 * (im$prop_recuperada - im$referencia_y), 2), pct(gan_isi$h, 2), pct(gan_isi$y, 2), pct(gan_isi$red, 2)))
+names(mt) <- c("", E_isi)
+tab(mt, "Calidad de la restauración del modelo de Ising frente a la imagen verdadera.", align = "lccc", size = "footnotesize")
+```
+
+```{r ising_comparacion, fig.cap = "Modelo de Ising: imagen original, contaminada y restaurada ($\\hat x_i = +1$ si $\\hat\\pi_i>0.5$) para $\\rho_0 = 0.05$ (fila superior), $0.10$ (centro) y $0.20$ (inferior).", out.width = "0.58\\linewidth"}
+knitr::include_graphics(f_fig("ising_comparacion.png"))
+```
+
+```{r ising_pi, fig.cap = "Mapas de probabilidad posterior $\\hat\\pi_i=\\Pr(X_i=+1\\mid\\boldsymbol{y})$ para $\\rho_0 = 0.05$, $0.10$ y $0.20$ (negro: $\\hat\\pi_i$ cercano a 1).", out.width = "0.75\\linewidth"}
+knitr::include_graphics(f_fig("ising_pi.png"))
+```
+
+
+
+**Recuperación.** La proporción de píxeles recuperados es `r y_lista(fmt(im$prop_recuperada, 4))` para $\rho_0 = `r ym(fmt(rho0s, 2))`$, frente a `r y_lista(fmt(im$referencia_y, 4))` de la imagen contaminada (Tabla \ref{tab:ising_met}). La restauración reduce el error entre `r pct(min(gan_isi$red), 1)` y `r pct(max(gan_isi$red), 1)`, y la reducción relativa crece con el ruido. En términos absolutos, la mejora en puntos porcentuales va de `r fmt(100 * min(im$prop_recuperada - im$referencia_y), 2)` a `r fmt(100 * max(im$prop_recuperada - im$referencia_y), 2)`. La calidad se deteriora de forma monótona con el ruido (el error de $\hat x$ pasa de `r pct(gan_isi$h[1])` a `r pct(gan_isi$h[3])`), pero mucho menos que el de la imagen contaminada.
+
+**Bordes, detalles y regiones homogéneas.** En la Figura \ref{fig:ising_comparacion} se observa que, con $\rho_0 = 0.05$ y $0.10$, la silueta se recupera con un contorno muy próximo al original y los errores restantes son píxeles aislados, sobre todo manchas negras que persisten en el fondo blanco y pequeños huecos dentro del cuerpo. Con $\rho_0 = 0.20$ las regiones homogéneas siguen limpias, pero el contorno se suaviza: los detalles delgados (patas, cola, crin y orejas) se engruesan o se funden. La Tabla \ref{tab:err_zona} lo cuantifica con la imagen verdadera: sobre los píxeles de borde (`r pc(mean(bor_bin), 1)` de la imagen) la tasa de error de $\hat x$ es `r y_lista(pct(err_zona$h_b[1:3], 1))`, bastante mayor que en las zonas homogéneas (`r y_lista(pct(err_zona$h_i[1:3], 2))`). La mejora proviene, por tanto, sobre todo de las zonas homogéneas, donde el error de $\boldsymbol{y}$ es `r y_lista(pct(err_zona$y_i[1:3], 2))`. En los bordes, la tasa de error de la imagen contaminada es `r y_lista(pct(err_zona$y_b[1:3], 1))`: `r if (all(err_zona$h_b[1:3] < err_zona$y_b[1:3])) "la restauración la reduce en los tres escenarios" else paste0("la restauración solo la reduce con ", y_lista(paste0("$\\rho_0=", fmt(rho0s[err_zona$h_b[1:3] < err_zona$y_b[1:3]], 2), "$")), ", y no mejora a $\\boldsymbol{y}$ en los demás")`.
+
+```{r err_zona}
+ez <- err_zona
+ez$mod <- ifelse(ez$modelo == "Ising", "Error de clasificación", "MSE")
+ez$fb <- ifelse(ez$modelo == "Ising", pct(ez$borde, 1), pct(ez$borde, 1))
+f <- function(x, m) ifelse(m == "Ising", pct(x, 2), fmt(x, 4))
+et <- data.frame(ez$modelo, ez$esc, ez$fb, f(ez$y_b, ez$modelo), f(ez$h_b, ez$modelo), f(ez$y_i, ez$modelo), f(ez$h_i, ez$modelo),
+                 fmt(ez$y_b / ez$h_b, 1), fmt(ez$y_i / ez$h_i, 1))
+names(et) <- c("Modelo", "Escenario", "Borde", "$\\boldsymbol{y}$ (borde)", "$\\hat x$ (borde)", "$\\boldsymbol{y}$ (homog.)", "$\\hat x$ (homog.)", "Razón borde", "Razón homog.")
+tab(et, "Error por zona frente a la imagen verdadera: píxeles de borde (con algún vecino que difiere en la imagen original; umbral $0.1$ en las imágenes continuas) y zonas homogéneas. Ising: tasa de error; GMRF: MSE (promedio de canales en RGB). Las razones son error de $\\boldsymbol{y}$ sobre error de $\\hat x$.", align = "llrrrrrrr", size = "scriptsize")
+```
+
+**Estimación de $\rho$.** La media posterior de $\rho$ (`r ym(fmt(im$rho_media, 4))`) crece con el ruido y por tanto lo rastrea, pero queda por debajo de $\rho_0$ y de la proporción realmente contaminada, y `r if (any(im$rho_q2.5 <= im$rho0 & im$rho0 <= im$rho_q97.5)) "no todos los intervalos de $95\\%$ excluyen" else "los intervalos de $95\\%$ excluyen"` a $\rho_0$ (Tabla \ref{tab:ising_post}). No es un fallo del algoritmo. Como $\rho\mid\boldsymbol{x},\boldsymbol{y}$ es una Beta truncada cuyos parámetros cuentan las discrepancias $\#\{x_i\neq y_i\}$ y $P=16\,384$ es grande, la posterior de $\rho$ reproduce casi exactamente la proporción de discrepancias de cada muestra $\boldsymbol{x}^{(t)}$: $\bar\rho = c - E[a] + E[b]$, con $c$ la proporción realmente contaminada, $a$ la de píxeles contaminados que la muestra deja iguales a $\boldsymbol{y}$ y $b$ la de errores que introduce en píxeles no contaminados (Tabla \ref{tab:ising_rho_desc} del Apéndice \ref{ap:diag}). Aunque $\hat x$ falla solo en `r pct(min(gan_isi$h), 1)`--`r pct(max(gan_isi$h), 1)` de los píxeles, cada muestra conserva entre `r pct(min(im$E_a / im$c_obs), 0)` y `r pct(max(im$E_a / im$c_obs), 0)` de los píxeles contaminados, y $\hat x$ es más suave que cada muestra (media de $S$ por arista de `r ym(fmt(im$S_medio_arista, 3))` frente a `r ym(fmt(im$S_xhat_arista, 3))`). Es una confusión entre $\beta$ y $\rho$: la rugosidad de $\boldsymbol{y}$ se explica por una imagen rugosa con poco ruido o por una imagen suave con mucho ruido, y la previa de Ising con un único $\beta$ cercano al crítico considera típicas imágenes con más fluctuaciones finas que la real. El sesgo no proviene de la aproximación de intercambio: al aumentar $K$, $\hat\beta$ y $\hat\rho$ disminuyen juntos. Ni los hiperparámetros ni $K$ se modificaron a la vista de este resultado.
+
+**Influencia de $\beta$.** Como ilustración, y no como selección, se fijó con $\rho_0 = 0.10$ y $\rho$ en su media posterior (`r fmt(D$ising_bfijo$rho, 4)`) $\beta\in\{`r paste(fmt(D$ising_bfijo$beta, 3), collapse = ", ")`\}$ y se repitió el Gibbs (Figura \ref{fig:ising_beta_fijo} del Apéndice \ref{ap:diag}). Con $\beta = `r fmt(D$ising_bfijo$beta[1], 1)`$ la restauración casi no suaviza y la proporción recuperada es `r fmt(D$ising_bfijo$prop_recuperada[1], 4)`, similar a la de la imagen contaminada; con $\beta = `r fmt(D$ising_bfijo$beta[2], 3)`$ (la media posterior), `r fmt(D$ising_bfijo$prop_recuperada[2], 4)`; con $\beta = `r fmt(D$ising_bfijo$beta[3], 1)`$, `r fmt(D$ising_bfijo$prop_recuperada[3], 4)`, con regiones más limpias a costa de los detalles finos. Que el $\beta$ más grande recupere más píxeles que el posterior sugiere que un único acoplamiento no se ajusta del todo a esta silueta.
+
+
+# Modelo gaussiano markoviano en escala de grises {#sec:gris}
+
+## Modelo y distribución posterior
+
+Con $\boldsymbol{X}\in\mathbb{R}^P$ la imagen verdadera, el modelo es $Y_i\mid X_i,\sigma^2\overset{\text{ind}}{\sim}\mathsf{N}(X_i,\sigma^2)$ y
+$$
+p(\boldsymbol{x}\mid\mu,\tau,\lambda) = \frac{|\mathbf{Q}|^{1/2}}{(2\pi)^{P/2}}\exp\Big\{-\frac{\tau}{2}\sum_{i=1}^{P}(x_i-\mu)^2-\frac{\lambda}{2}\sum_{i\sim j}(x_i-x_j)^2\Big\},\qquad \mathbf{Q} = \tau\mathbf{I}+\lambda\mathbf{L},
+$$
+con previas independientes $\sigma^2\sim\mathsf{IG}(a_\sigma,b_\sigma)$, $\mu\sim\mathsf{N}(m_\mu,s_\mu^2)$, $\tau\sim\mathsf{G}(a_\tau,b_\tau)$ y $\lambda\sim\mathsf{G}(a_\lambda,b_\lambda)$. El primer término de la forma cuadrática ancla el campo a la media $\mu$ y el segundo penaliza diferencias entre vecinos. Las condicionales completas (Apéndice \ref{ap:derivaciones}) son:
+
+* $X_i\mid\cdot\sim\mathsf{N}(m_i,v_i)$, con $v_i = (\sigma^{-2}+\tau+\lambda d_i)^{-1}$ y $m_i = v_i\big(y_i/\sigma^2+\tau\mu+\lambda\sum_{j\in N_i}x_j\big)$. Depende de $y_i$, de los vecinos (y de su número $d_i$) y de los parámetros.
+* $\sigma^2\mid\cdot\sim\mathsf{IG}\big(a_\sigma+P/2,\; b_\sigma+\tfrac12\sum_i(y_i-x_i)^2\big)$.
+* $\mu\mid\cdot\sim\mathsf{N}(m_\mu^*,v_\mu^*)$, con $v_\mu^* = (P\tau+s_\mu^{-2})^{-1}$ y $m_\mu^* = v_\mu^*\big(\tau\sum_ix_i+m_\mu/s_\mu^2\big)$.
+* $p(\tau\mid\cdot)\propto|\mathbf{Q}|^{1/2}\tau^{a_\tau-1}\exp\{-\tau[b_\tau+\tfrac12\sum_i(x_i-\mu)^2]\}$ y $p(\lambda\mid\cdot)\propto|\mathbf{Q}|^{1/2}\lambda^{a_\lambda-1}\exp\{-\lambda[b_\lambda+\tfrac12\sum_{i\sim j}(x_i-x_j)^2]\}$: no son distribuciones conocidas, porque el factor $|\mathbf{Q}|^{1/2}$ rompe la conjugación.
+
+## Importancia del determinante $|\mathbf{Q}|$ {#sec:gris_det}
+
+```{r resp_gris, results = "asis"}
+entrada(f_resp[3])
+```
+
+```{r gris_aprox}
+lam_g <- sapply(GM, function(r) r$diagnosticos$resumen["lambda", "media"])
+tau_g <- sapply(GM, function(r) r$diagnosticos$resumen["tau", "media"])
+frac_g <- sapply(seq_along(GM), function(k) mean(lam_g[k] * ev > tau_g[k]))
+n_viol <- sapply(seq_along(GM), function(k) sum(lam_g[k] * ev <= tau_g[k]))
+```
+
+La aproximación $\tau\ll\lambda e_k$ del párrafo anterior se puede contrastar con las estimaciones: con $\hat\lambda$ y $\hat\tau$ en sus medias posteriores, la desigualdad $\hat\lambda e_k>\hat\tau$ se cumple en `r ym(pct(frac_g, 3))` de los $P$ modos (para $\sigma_0 = `r ym(fmt(sig0s, 2))`$); solo fallan `r y_lista(n_viol)` modos de frecuencia más baja, entre ellos el modo constante. La aproximación es, entonces, muy buena para casi todos los modos y no se cumple con holgura en los de frecuencias más bajas, que son justamente los que informan sobre $\tau$ y $\mu$; el error de la aproximación no se cuantificó.
+
+## Algoritmo
+
+El Algoritmo \ref{alg:gris} resume una iteración. Los cuatro bloques de parámetros $(\sigma^2,\mu,\tau,\lambda)$ se actualizan secuencialmente después del barrido de píxeles. Para $\tau$ y $\lambda$ se usa una caminata aleatoria sobre la escala logarítmica, con el jacobiano incluido en la razón. El determinante se calcula sin invertir $\mathbf{Q}$: se escribe $\log|\mathbf{Q}| = P\log\lambda+\log|\mathbf{L}+(\tau/\lambda)\mathbf{I}|$ y se obtiene de la factorización de Cholesky dispersa $\mathbf{L}+(\tau/\lambda)\mathbf{I} = \mathbf{C}\mathbf{C}'$ como $2\sum_i\log C_{ii}$, reutilizando en cada propuesta la factorización simbólica (el patrón de ceros de $\mathbf{L}$) y repitiendo solo la factorización numérica [@rue2005; @chen2008]. El cálculo se verificó contra la fórmula analítica con los autovalores de $\mathbf{L}$ (error relativo de orden $10^{-14}$) y no hubo ningún fallo de la factorización (`r sum(sapply(GM, function(r) sum(sapply(r$cadenas, function(ch) sum(ch$fallos_chol)))))` fallos en las corridas finales).
+
+\begin{algorithm}[H]
+\caption{Gibbs por tablero de ajedrez y Metropolis--Hastings para el GMRF en escala de grises.}\label{alg:gris}
+\begin{algorithmic}[1]
+\REQUIRE $\boldsymbol{y}$, hiperparámetros, inicios $(\boldsymbol{x},\sigma^2,\mu,\tau,\lambda)$, pasos $s_\tau,s_\lambda$, $T$, $T_0$
+\STATE calcular la factorización simbólica de $\mathbf{L}+\epsilon\mathbf{I}$ y $\log|\mathbf{Q}|$ en el estado inicial
+\FOR{$t=1,\dots,T$}
+\FOR{color $c\in\{0,1\}$ del tablero}
+\STATE para cada píxel $i$ de color $c$: $x_i\sim\mathsf{N}(m_i,v_i)$
+\ENDFOR
+\STATE $\sigma^2\sim\mathsf{IG}\big(a_\sigma+P/2,\;b_\sigma+\tfrac12\sum_i(y_i-x_i)^2\big)$
+\STATE $\mu\sim\mathsf{N}(m_\mu^*,v_\mu^*)$
+\STATE $\tau^*\leftarrow\tau e^{s_\tau\varepsilon}$, $\varepsilon\sim\mathsf{N}(0,1)$; $\log r\leftarrow\tfrac12(\log|\mathbf{Q}^*|-\log|\mathbf{Q}|)+a_\tau\log(\tau^*/\tau)-(\tau^*-\tau)[b_\tau+\tfrac12\sum_i(x_i-\mu)^2]$; aceptar si $\log U\le\min\{0,\log r\}$
+\STATE $\lambda^*\leftarrow\lambda e^{s_\lambda\varepsilon}$; $\log r\leftarrow\tfrac12(\log|\mathbf{Q}^*|-\log|\mathbf{Q}|)+a_\lambda\log(\lambda^*/\lambda)-(\lambda^*-\lambda)[b_\lambda+\tfrac12\sum_{i\sim j}(x_i-x_j)^2]$; aceptar si $\log U\le\min\{0,\log r\}$
+\IF{$t\le T_0$ y $t$ múltiplo de 50}
+\STATE ajustar $s_\tau,s_\lambda$ si la tasa de aceptación del lote queda fuera de $[0.25,0.45]$
+\ENDIF
+\IF{$t>T_0$}
+\STATE acumular $x_i$ y $x_i^2$ (media y desviación estándar posteriores) y guardar los píxeles monitoreados
+\ENDIF
+\ENDFOR
+\ENSURE cadenas de $(\sigma^2,\mu,\tau,\lambda)$, $\hat x_i=\E(X_i\mid\boldsymbol{y})$ y desviaciones estándar posteriores
+\end{algorithmic}
+\end{algorithm}
+
+## Hiperparámetros, valores iniciales y condiciones de ejecución
+
+```{r gris_hiper}
+h <- GM$sig10$config$hiper
+sig_q <- h$b_s / qgamma(c(0.975, 0.025), shape = h$a_s)
+gh <- data.frame(
+     p = c("$\\sigma^2$", "$\\mu$", "$\\tau$", "$\\lambda$"),
+     prev = c(sprintf("$\\mathsf{IG}(%g, %g)$", h$a_s, h$b_s), sprintf("$\\mathsf{N}(%g, %g)$", h$m_mu, h$s2_mu),
+              sprintf("$\\mathsf{G}(%g, %g)$ (forma, tasa)", h$a_t, h$b_t), sprintf("$\\mathsf{G}(%g, %g)$ (forma, tasa)", h$a_l, h$b_l)),
+     just = c(sprintf("Intensidades en $[0,1]$: intervalo central previo de $\\sigma$ de %s a %s, que cubre desde ruido leve hasta muy fuerte.", fmt(sqrt(sig_q[1]), 2), fmt(sqrt(sig_q[2]), 2)),
+              "Centrada en el punto medio del rango de intensidades y con desviación de $1$, mayor que el rango.",
+              sprintf("Media %g y desviación %g: permite $\\tau$ pequeño (campo casi intrínseco) y grande.", h$a_t / h$b_t, sqrt(h$a_t) / h$b_t),
+              sprintf("Media %g y desviación %g: cubre desde suavizado débil a muy fuerte.", h$a_l / h$b_l, sqrt(h$a_l) / h$b_l)))
+names(gh) <- c("Parámetro", "Previa", "Justificación")
+tab(gh, "Previas del GMRF en escala de grises (iguales en los tres escenarios; no dependen de $\\sigma_0$ ni de la imagen original).", align = c("l", "p{4cm}", "p{8cm}"), size = "footnotesize")
+```
+
+Las previas son débilmente informativas en la escala $[0,1]$ de las intensidades, idénticas en los tres escenarios y no usan $\sigma_0$ ni la imagen original (Tabla \ref{tab:gris_hiper}). Se corrieron tres cadenas por escenario con inicios dispersos para $(\sigma^2,\tau,\lambda,\mu)$ y con tres puntos de partida distintos para $\boldsymbol{x}$ (Tabla \ref{tab:gris_inicios} del Apéndice \ref{ap:diag}); ningún $\sigma^2$ inicial coincide con $\sigma_0^2$. Se usaron $T = `r format(GM$sig10$config$n_iter, big.mark = "")`$ iteraciones y un calentamiento de $T_0 = `r GM$sig10$config$burn`$ (`r format(GM$sig10$config$n_iter - GM$sig10$config$burn, big.mark = "")` iteraciones útiles por cadena). El número de iteraciones se fijó con una corrida previa de `r format(D$gmrf_10k$sig10$config$n_iter, big.mark = "")` iteraciones: allí el peor tamaño efectivo por iteración fue el de $\sigma^2$ en el escenario de menor ruido, que indicaba la necesidad de unas `r nf(it_nec_g)` iteraciones útiles por cadena para alcanzar un ESS combinado de $400$; esa decisión no usa la imagen verdadera. Los pasos de las propuestas de $\tau$ y $\lambda$ se adaptan solo durante el calentamiento (objetivo de aceptación $25$--$45\%$) y quedan fijos después.
+
+
+## Convergencia
+
+El criterio de convergencia se declaró antes de correr los escenarios: tamaño efectivo de muestra combinado (tres cadenas) de al menos $400$ y cota superior del $\hat R$ menor que $1.05$ para $\sigma^2$, $\mu$, $\tau$ y $\lambda$ en los tres escenarios.
+
+```{r gris_conv}
+pg <- c("sigma2", "mu", "tau", "lambda")
+cg <- do.call(rbind, lapply(NIV_GAUSS, function(n) { d <- GM[[n]]$diagnosticos
+     data.frame(esc = n, par = pg, ess = d$ess_total[pg], rhs = d$rhat[pg, 2]) }))
+cg$ok <- cg$ess >= 400 & cg$rhs < 1.05
+n_ok_g <- sum(cg$ok); n_g <- nrow(cg)
+falla_g <- cg[!cg$ok, ]
+lab_p <- c(sigma2 = "$\\sigma^2$", mu = "$\\mu$", tau = "$\\tau$", lambda = "$\\lambda$")
+gc <- data.frame(lab_p[pg],
+                 sapply(NIV_GAUSS, function(n) { x <- cg[cg$esc == n, ]
+                      sprintf("%s%s (%s)", fmt(x$ess, 1), ifelse(x$ok, "", "$^{*}$"), fmt(x$rhs, 3)) }))
+names(gc) <- c("", E_gau)
+tab(gc, "ESS combinado (cota superior de $\\hat R$ entre paréntesis) del GMRF en escala de grises. $^{*}$: no cumple el criterio declarado.", align = "lccc", size = "footnotesize")
+acg <- sapply(GM, function(r) range(r$tasa_acept))
+gk <- do.call(rbind, lapply(seq_along(GM), function(k) { g <- GM[[k]]$diagnosticos$geweke
+     w <- which(abs(g) > 1.96, arr.ind = TRUE)
+     if (nrow(w) == 0) return(NULL)
+     data.frame(esc = sig0s[k], cad = w[, 1], par = colnames(g)[w[, 2]], z = g[w]) }))
+n_gk <- length(unlist(lapply(GM, function(r) r$diagnosticos$geweke)))
+```
+
+El criterio se cumple en `r n_ok_g` de las `r n_g` combinaciones (Tabla \ref{tab:gris_conv}). `r if (nrow(falla_g) > 0) paste0("**El incumplimiento se declara**: ", paste(sprintf("%s en $\\sigma_0 = %s$ (ESS $= %s$, $\\hat R$ sup. $= %s$)", lab_p[falla_g$par], fmt(sig0s[match(falla_g$esc, NIV_GAUSS)], 2), fmt(falla_g$ess, 1), fmt(falla_g$rhs, 3)), collapse = "; "), ". Los autores decidieron aceptar la corrida: el ESS queda ligeramente por debajo del umbral, el $\\hat R$ es satisfactorio y la posterior de $\\sigma^2$ coincide con la obtenida integrando $\\boldsymbol{x}$ (Tabla \\ref{tab:gris_marg} del Apéndice \ref{ap:diag}), de modo que está bien caracterizada.")` En la corrida previa de `r format(D$gmrf_10k$sig10$config$n_iter, big.mark = "")` iteraciones, el mismo parámetro tenía un ESS de `r fmt(D$gmrf_10k$sig05$diag$ess_total["sigma2"], 0)` y un $\hat R$ superior de `r fmt(D$gmrf_10k$sig05$diag$rhat["sigma2", 2], 2)`, y las tres cadenas partían del mismo $\boldsymbol{x}=\boldsymbol{y}$; se aumentó el número de iteraciones y se dispersaron los inicios, y las estimaciones no cambiaron de forma apreciable (Apéndice \ref{ap:diag}, Tabla \ref{tab:hist_gris}). La causa de la mezcla lenta de $\sigma^2$ es que $\sigma^2\mid\boldsymbol{x}$ y $\lambda\mid\boldsymbol{x}$ están muy concentradas y que $\sigma^2$ y $\lambda$ se correlacionan en la posterior (`r y_lista(fmt(sapply(NIV_GAUSS, function(n) D$gmrf_marg$corr[[n]][1, 2]), 2))` en la moda): el Gibbs componente a componente recorre despacio esa cresta.
+
+Las tasas de aceptación de Metropolis--Hastings quedan entre `r fmt(min(acg[1, ]), 2)` y `r fmt(max(acg[2, ]), 2)` (para $\tau$ y $\lambda$ en las tres cadenas y los tres escenarios). Del estadístico de Geweke, `r if (is.null(gk)) 0 else nrow(gk)` de `r n_gk` valores superan $|z|=1.96$`r if (!is.null(gk)) paste0(" (", paste(sprintf("$\\sigma_0=%s$, cadena %d, %s: $z=%s$", fmt(gk$esc, 2), gk$cad, ifelse(gk$par == "lambda", "$\\lambda$", gk$par), fmt(gk$z, 2)), collapse = "; "), ")")`; con ese número de pruebas se esperan cerca de `r fmt(0.05 * n_gk, 1)` por azar. El auditor interno interpretó los valores de $\lambda$ como fluctuaciones en sentidos opuestos entre cadenas, sin tendencia en las medias por bloques, con una posible dependencia leve del inicio extremo de la cadena 3 ($\lambda^{(0)} = 1000$), sin efecto apreciable en las estimaciones. Las trazas están en el Apéndice \ref{ap:diag}.
+
+## Resultados en los tres escenarios
+
+```{r gris_post}
+rsg <- function(n, p) GM[[n]]$diagnosticos$resumen[p, ]
+gp <- data.frame(c("$\\sigma^2$ media [IC 95 \\%]", "$\\hat\\sigma = \\sqrt{\\E(\\sigma^2\\mid\\boldsymbol{y})}$", "$\\sigma_0$", "$\\mu$ media [IC 95 \\%]", "$\\tau$ media [IC 95 \\%]", "$\\lambda$ media [IC 95 \\%]"),
+     rbind(sapply(NIV_GAUSS, function(n) ic_sci(rsg(n, "sigma2")["media"], rsg(n, "sigma2")["q2.5"], rsg(n, "sigma2")["q97.5"])),
+           fmt(gm$sigma_hat, 4), fmt(sig0s, 2),
+           sapply(NIV_GAUSS, function(n) ic(rsg(n, "mu")["media"], rsg(n, "mu")["q2.5"], rsg(n, "mu")["q97.5"], 3)),
+           sapply(NIV_GAUSS, function(n) ic_sci(rsg(n, "tau")["media"], rsg(n, "tau")["q2.5"], rsg(n, "tau")["q97.5"])),
+           sapply(NIV_GAUSS, function(n) ic(rsg(n, "lambda")["media"], rsg(n, "lambda")["q2.5"], rsg(n, "lambda")["q97.5"], 2))))
+names(gp) <- c("", E_gau)
+tab(gp, "Posterior de los parámetros del GMRF en escala de grises (tres cadenas combinadas).", align = "lccc", size = "footnotesize")
+```
+
+```{r gris_met}
+gmt <- data.frame(c("MSE de $\\hat x$", "MSE de $\\boldsymbol{y}$ (línea base)", "Reducción relativa del MSE", "SNR de $\\hat x$ (dB)", "SNR de $\\boldsymbol{y}$ (dB)", "Ganancia (dB)", "IC 95 \\% que cubren $x_0$ (12 píxeles)"),
+     rbind(fmt(gm$mse_restaurada, 6), fmt(gm$mse_y, 6), pct(1 - gm$mse_restaurada / gm$mse_y, 1),
+           fmt(gm$snr_restaurada, 2), fmt(gm$snr_y, 2), fmt(g_gm, 2), sprintf("%d / %d", cov_g[1, ], cov_g[2, ])))
+names(gmt) <- c("", E_gau)
+tab(gmt, "Calidad de la restauración del GMRF en escala de grises frente a la imagen verdadera. $\\mathrm{SNR} = 10\\log_{10}\\{\\sum x_{0,i}^2/\\sum(\\hat x_i-x_{0,i})^2\\}$.", align = "lccc", size = "footnotesize")
+```
+
+```{r gmrf_comparacion, fig.cap = "GMRF en escala de grises: imagen original, contaminada y restaurada ($\\hat x_i = \\E(X_i\\mid\\boldsymbol{y})$, recortada a $[0,1]$ solo para visualizar) para $\\sigma_0 = 0.05$ (fila superior), $0.10$ (centro) y $0.20$ (inferior).", out.width = "0.58\\linewidth"}
+knitr::include_graphics(f_fig("gmrf_comparacion.png"))
+```
+
+
+
+**Calidad.** Se mide con el error cuadrático medio (MSE) y con la relación señal-ruido $\mathrm{SNR}=10\log_{10}\{\sum_i x_{0,i}^2/\sum_i(\hat x_i-x_{0,i})^2\}$ en decibelios (el enunciado no la define; esta es la definición adoptada, y para la imagen contaminada se sustituye $\hat x$ por $\boldsymbol{y}$). La restauración mejora la SNR en `r ym(fmt(g_gm, 2))` dB para $\sigma_0=`r ym(fmt(sig0s, 2))`$ (Tabla \ref{tab:gris_met}). **La ganancia crece con el ruido**: con ruido débil la restauración apenas mejora la imagen contaminada (el MSE baja `r pct(1 - gm$mse_restaurada[1] / gm$mse_y[1], 1)`), mientras que con $\sigma_0 = 0.20$ lo reduce a `r fmt(gm$mse_restaurada[3] / gm$mse_y[3], 2)` de su valor.
+
+**Estimación de $\sigma$.** La desviación estimada es menor que la de simulación en los tres escenarios (`r ym(fmt(gm$sigma_hat, 4))` frente a `r ym(fmt(sig0s, 2))`), con una subestimación muy fuerte cuando el ruido es débil (cociente $\hat\sigma^2/\sigma_0^2$ de `r ym(fmt(gm$sigma_hat^2 / sig0s^2, 2))`), y los intervalos de $95\%$ de $\sigma^2$ no contienen a $\sigma_0^2$ (Tabla \ref{tab:gris_post}). No es un fallo del algoritmo: la posterior marginal de $(\sigma^2,\lambda)$ obtenida integrando $\boldsymbol{x}$ en forma cerrada (con $\tau$ y $\mu$ en la moda conjunta) coincide con la del MCMC hasta el tercer dígito (Tabla \ref{tab:gris_marg} del Apéndice \ref{ap:diag}; Figura \ref{fig:gmrf_marginal} del Apéndice \ref{ap:diag}); la posterior de $\sigma^2$ es unimodal y excluye $\sigma_0^2$ también en la versión marginal. La explicación que se propone, razonamiento cualitativo coherente con esa validación, es que la previa GMRF impone una única escala de suavidad: como $\lambda\mid\boldsymbol{x}$ es aproximadamente $\mathsf{Gamma}(a_\lambda+(P-1)/2,\, b_\lambda+\tfrac12\boldsymbol{x}'\mathbf{L}\boldsymbol{x})$, $\hat\lambda$ se ajusta a la rugosidad media de la imagen, dominada por los bordes; el campo admite entonces tanta variación local que, cuando $\sigma_0^2$ es comparable a la varianza previa de la frecuencia más alta ($1/(8\hat\lambda)$, Tabla \ref{tab:gris_var_alta} del Apéndice \ref{ap:diag}), parte del ruido se interpreta como textura. La previa de $\sigma^2$ no explica la subestimación: su intervalo central de $95\%$ para $\sigma$ es (`r fmt(sqrt(sig_q[1]), 2)`, `r fmt(sqrt(sig_q[2]), 2)`) y empuja hacia valores mayores que los estimados.
+
+
+
+**Incertidumbre por píxel.** La desviación estándar posterior es casi constante en toda la imagen (Figura \ref{fig:gmrf_sd}); la Sección \ref{sec:incert} analiza esta propiedad. La Figura \ref{fig:gmrf_ic_pixeles} del Apéndice \ref{ap:diag} muestra los intervalos de credibilidad de $95\%$ de los $12$ píxeles monitoreados; cubren el valor verdadero en `r ym(sprintf("%d de %d", cov_g[1, ], cov_g[2, ]))` casos para $\sigma_0=`r ym(fmt(sig0s, 2))`$, de modo que con ruido débil los intervalos son demasiado estrechos y la media posterior casi coincide con $y_i$.
+
+```{r gmrf_sd, fig.cap = "Desviación estándar posterior de $X_i$ en el GMRF en escala de grises para $\\sigma_0 = 0.05$, $0.10$ y $0.20$ (misma escala de color).", out.width = "0.75\\linewidth"}
+knitr::include_graphics(f_fig("gmrf_sd.png"))
+```
+
+
+**Influencia de $\tau$ y $\lambda$.** Como ilustración, y no como selección, se calculó la media condicional $\E(\boldsymbol{X}\mid\boldsymbol{y},\hat{\boldsymbol\theta})$ con $\hat{\boldsymbol\theta}$ en sus medias posteriores ($\sigma_0=0.10$) variando solo $\lambda\in\{\hat\lambda/10,\hat\lambda,10\hat\lambda\}=\{`r paste(fmt(D$gmrf_lfijo$lambda, 1), collapse = ", ")`\}$ (Figura \ref{fig:gmrf_lambda_fijo} del Apéndice \ref{ap:diag}). Un $\lambda$ pequeño deja pasar el ruido (MSE `r fmt(D$gmrf_lfijo$mse[1], 4)`) y uno grande suaviza más las regiones homogéneas, pero desdibuja bordes y detalles (MSE `r fmt(D$gmrf_lfijo$mse[3], 4)`, frente a `r fmt(D$gmrf_lfijo$mse[2], 4)` con $\hat\lambda$). Como $\E(\boldsymbol{X}\mid\boldsymbol{y},\boldsymbol\theta)$ depende de $\boldsymbol\theta$ sobre todo por $\lambda\sigma^2$, que $\hat\sigma^2$ esté subestimado hace que un $\lambda$ mayor "compense": el par $(\hat\sigma^2,\hat\lambda)$ suaviza de menos. El parámetro $\tau$ casi no interviene: su posterior es ancha y cercana a cero (campo casi intrínseco), igual que la de $\mu$, débilmente identificados por tratarse de una sola imagen, sin efecto en $\hat x$.
+
+**Bordes, detalles y regiones homogéneas.** Con $\sigma_0 = 0.05$ la imagen restaurada es visualmente casi idéntica a la contaminada. Con $\sigma_0 = 0.10$ se atenúa el grano en el cielo y el césped y se conservan los contornos principales. Con $\sigma_0 = 0.20$ el ruido se reduce mucho en las zonas homogéneas, pero los bordes se suavizan (el rostro y el trípode pierden definición) y desaparecen los detalles finos del fondo. La Tabla \ref{tab:err_zona} cuantifica la diferencia: el error en los píxeles de borde (`r pc(mean(bor_gris), 1)` de la imagen con el umbral $0.1$) es de `r y_lista(fmt(err_zona$h_b[4:6], 4))` y en las zonas homogéneas, de `r y_lista(fmt(err_zona$h_i[4:6], 4))`; la restauración reduce el error de los bordes mucho menos que el de las zonas homogéneas (razones de `r y_lista(fmt(err_zona$y_b[4:6] / err_zona$h_b[4:6], 1))` frente a `r y_lista(fmt(err_zona$y_i[4:6] / err_zona$h_i[4:6], 1))`).
+
+# Modelo gaussiano multivariado: imagen RGB {#sec:rgb}
+
+## Modelo y distribución posterior
+
+Con $\boldsymbol{X}_i = (R_i,G_i,B_i)^{\mathsf{T}}$ el vector de colores del píxel $i$, el modelo es $\boldsymbol{Y}_i\mid\boldsymbol{X}_i,\mathbf{\Sigma}\overset{\text{ind}}{\sim}\mathsf{N}_3(\boldsymbol{X}_i,\mathbf{\Sigma})$ y $\boldsymbol{x}\mid\boldsymbol\mu,\mathbf{\Omega},\lambda\sim\mathsf{N}_{3P}(\boldsymbol{1}_P\otimes\boldsymbol\mu,\mathbf{Q}^{-1})$ con $\mathbf{Q} = (\mathbf{I}_P+\lambda\mathbf{L})\otimes\mathbf{\Omega}$, y previas independientes $\mathbf{\Sigma}\sim\mathsf{IW}_3(\nu_\varepsilon,\mathbf{S}_\varepsilon)$, $\boldsymbol\mu\sim\mathsf{N}_3(\boldsymbol{m}_\mu,\mathbf{V}_\mu)$, $\mathbf{\Omega}\sim\mathsf{W}_3(\nu_\Omega,\mathbf{S}_\Omega)$ y $\lambda\sim\mathsf{G}(a_\lambda,b_\lambda)$. Las condicionales completas (Apéndice \ref{ap:derivaciones}) son:
+
+* $\boldsymbol{X}_i\mid\cdot\sim\mathsf{N}_3(\boldsymbol\mu_i^*,\mathbf{\Sigma}_i^*)$, con $\mathbf{\Sigma}_i^* = [\mathbf{\Sigma}^{-1}+(1+\lambda d_i)\mathbf{\Omega}]^{-1}$ y $\boldsymbol\mu_i^* = \mathbf{\Sigma}_i^*[\mathbf{\Sigma}^{-1}\boldsymbol{y}_i+\mathbf{\Omega}(\boldsymbol\mu+\lambda\sum_{j\in N_i}\boldsymbol{x}_j)]$: normal trivariada que depende de la observación, de los vecinos y de los parámetros.
+* $\mathbf{\Sigma}\mid\cdot\sim\mathsf{IW}_3\big(\nu_\varepsilon+P,\;\mathbf{S}_\varepsilon+\sum_i(\boldsymbol{y}_i-\boldsymbol{x}_i)(\boldsymbol{y}_i-\boldsymbol{x}_i)^{\mathsf{T}}\big)$.
+* $\boldsymbol\mu\mid\cdot\sim\mathsf{N}_3(\boldsymbol{m}_\mu^*,\mathbf{V}_\mu^*)$, con $\mathbf{V}_\mu^* = (\mathbf{V}_\mu^{-1}+P\mathbf{\Omega})^{-1}$ y $\boldsymbol{m}_\mu^* = \mathbf{V}_\mu^*(\mathbf{\Omega}\sum_i\boldsymbol{x}_i+\mathbf{V}_\mu^{-1}\boldsymbol{m}_\mu)$.
+* $\mathbf{\Omega}\mid\cdot\sim\mathsf{W}_3\big(P+\nu_\Omega,\,[\mathbf{S}_\Omega^{-1}+\mathbf{Z}(\mathbf{I}_P+\lambda\mathbf{L})\mathbf{Z}^{\mathsf{T}}]^{-1}\big)$, con $\mathbf{Z}$ la matriz $3\times P$ de las desviaciones $\boldsymbol{x}_i-\boldsymbol\mu$ (la Wishart en la parametrización de escala, con $\E[\mathbf{\Omega}]=\nu_\Omega\mathbf{S}_\Omega$).
+* $p(\lambda\mid\cdot)\propto|\mathbf{I}_P+\lambda\mathbf{L}|^{3/2}\lambda^{a_\lambda-1}\exp\{-\lambda[b_\lambda+\tfrac12(\boldsymbol{x}-\boldsymbol{1}_P\otimes\boldsymbol\mu)^{\mathsf{T}}(\mathbf{L}\otimes\mathbf{\Omega})(\boldsymbol{x}-\boldsymbol{1}_P\otimes\boldsymbol\mu)]\}$: no es una distribución conocida.
+
+## El determinante de $\mathbf{Q}$ y la identificación de $\lambda$ {#sec:rgb_det}
+
+```{r resp_rgb, results = "asis"}
+entrada(f_resp[4])
+```
+
+```{r rgb_aprox}
+lam_r <- sapply(RG, function(r) r$diagnosticos$resumen["lambda", c("media", "q2.5", "q97.5")])
+n_bajo <- sapply(RG, function(r) { l <- r$diagnosticos$resumen["lambda", c("media", "q2.5", "q97.5")]; sapply(l, function(v) sum(v * ev <= 1)) })
+```
+
+El párrafo anterior contiene dos afirmaciones que se pueden respaldar con las estimaciones. Con $\hat\lambda$ en su media posterior (`r ym(fmt(lam_r["media", ], 0))` para $\sigma_0 = `r ym(fmt(sig0s, 2))`$), el número de modos de $\mathbf{L}$ con $\hat\lambda e_k\le1$ es `r ym(n_bajo["media", ])` de $P=`r P`$, y con los extremos del intervalo de $95\%$ de $\lambda$ es de `r min(n_bajo)` a `r max(n_bajo)`: hay muy pocos modos en el régimen donde $\lambda$ queda informado por separado de $\mathbf{\Omega}$, lo que apoya su débil identificación. La Figura \ref{fig:rgb_cresta} muestra la cresta posterior $\log\lambda$ frente a $\log\Omega_{11}$ en los tres escenarios, que sigue una recta de pendiente cercana a $-1$, como corresponde a un producto $\lambda\Omega_{11}$ casi fijo. Esto justifica el movimiento de escala del algoritmo.
+
+```{r rgb_cresta, fig.cap = "Cresta posterior de $(\\log\\lambda,\\log\\Omega_{11})$ en el GMRF RGB para los tres escenarios (colores: tres cadenas): el producto $\\lambda\\Omega$ está bien identificado y $\\lambda$ y $\\mathbf{\\Omega}$ por separado no.", out.width = "0.7\\linewidth"}
+knitr::include_graphics(f_fig("rgb_cresta.png"))
+```
+
+## Algoritmo
+
+El Algoritmo \ref{alg:rgb} resume una iteración. Además de lo exigido (Gibbs para $\boldsymbol{X}_i$, $\boldsymbol\mu$, $\mathbf{\Omega}$ y $\mathbf{\Sigma}$ y Metropolis--Hastings para $\lambda$), se añade un movimiento de escala $(\lambda,\mathbf{\Omega})\mapsto(\lambda e^{\varepsilon},e^{-\varepsilon}\mathbf{\Omega})$ [@liu2000]. Este movimiento es exacto (deja invariante la posterior) y solo mejora la velocidad de mezcla a lo largo de la cresta de la Figura \ref{fig:rgb_cresta}; su razón de aceptación incluye el jacobiano $e^{-5\varepsilon}$ y se justifica en la Sección \ref{sec:rgb_det}. El determinante $|\mathbf{I}_P+\lambda\mathbf{L}|$ se calcula con la misma factorización de Cholesky dispersa, con $\log|\mathbf{I}_P+\lambda\mathbf{L}| = P\log\lambda+\log|\mathbf{L}+\lambda^{-1}\mathbf{I}_P|$ y sin fallos de la factorización.
+
+\begin{algorithm}[H]
+\caption{Gibbs, Metropolis--Hastings y movimiento de escala para el GMRF multivariado RGB.}\label{alg:rgb}
+\begin{algorithmic}[1]
+\REQUIRE $\boldsymbol{Y}$ ($P\times3$), hiperparámetros, inicios $(\boldsymbol{X},\mathbf{\Sigma},\boldsymbol\mu,\mathbf{\Omega},\lambda)$, pasos $s_\lambda,s_e$, $T$, $T_0$
+\FOR{$t=1,\dots,T$}
+\FOR{color $c\in\{0,1\}$ del tablero}
+\STATE para cada píxel $i$ de color $c$: $\boldsymbol{X}_i\sim\mathsf{N}_3(\boldsymbol\mu_i^*,\mathbf{\Sigma}_i^*)$
+\ENDFOR
+\STATE $\mathbf{\Sigma}\sim\mathsf{IW}_3\big(\nu_\varepsilon+P,\;\mathbf{S}_\varepsilon+\sum_i(\boldsymbol{y}_i-\boldsymbol{x}_i)(\boldsymbol{y}_i-\boldsymbol{x}_i)^{\mathsf{T}}\big)$
+\STATE $\boldsymbol\mu\sim\mathsf{N}_3(\boldsymbol{m}_\mu^*,\mathbf{V}_\mu^*)$
+\STATE $\mathbf{\Omega}\sim\mathsf{W}_3\big(P+\nu_\Omega,\,[\mathbf{S}_\Omega^{-1}+\mathbf{Z}(\mathbf{I}_P+\lambda\mathbf{L})\mathbf{Z}^{\mathsf{T}}]^{-1}\big)$
+\STATE $\lambda^*\leftarrow\lambda e^{s_\lambda\varepsilon}$; $\log r\leftarrow\tfrac32(\log|\mathbf{I}+\lambda^*\mathbf{L}|-\log|\mathbf{I}+\lambda\mathbf{L}|)+a_\lambda\log(\lambda^*/\lambda)-(\lambda^*-\lambda)[b_\lambda+\tfrac12\operatorname{tr}(\boldsymbol{X}^{\mathsf{T}}\mathbf{L}\boldsymbol{X}\mathbf{\Omega})]$; aceptar si $\log U\le\min\{0,\log r\}$
+\STATE movimiento de escala: $\epsilon\sim\mathsf{N}(0,s_e^2)$; $(\lambda^*,\mathbf{\Omega}^*)\leftarrow(\lambda e^{\epsilon},e^{-\epsilon}\mathbf{\Omega})$; aceptar con la razón de la Sección \ref{sec:rgb_det} (incluye $e^{-5\epsilon}$)
+\IF{$t\le T_0$ y $t$ múltiplo de 50}
+\STATE ajustar $s_\lambda,s_e$ si la tasa de aceptación del lote queda fuera de $[0.25,0.50]$
+\ENDIF
+\IF{$t>T_0$}
+\STATE acumular $\boldsymbol{X}$ y $\boldsymbol{X}^2$ (medias y desviaciones estándar posteriores); guardar píxeles monitoreados
+\ENDIF
+\ENDFOR
+\ENSURE cadenas de $(\mathbf{\Sigma},\boldsymbol\mu,\mathbf{\Omega},\lambda)$ y $\hat{\boldsymbol{x}}_i=\E(\boldsymbol{X}_i\mid\boldsymbol{y})$
+\end{algorithmic}
+\end{algorithm}
+
+## Hiperparámetros, valores iniciales y condiciones de ejecución
+
+```{r rgb_hiper}
+h <- RG$sig10$config$hiper
+rh <- data.frame(
+     p = c("$\\mathbf{\\Sigma}$", "$\\boldsymbol\\mu$", "$\\mathbf{\\Omega}$", "$\\lambda$"),
+     prev = c(sprintf("$\\mathsf{IW}_3(%g,\\,%g\\,\\mathbf{I}_3)$", h$nu_e, h$S_e[1, 1]),
+              sprintf("$\\mathsf{N}_3(%g\\,\\boldsymbol{1},\\,\\mathbf{I}_3)$", h$m_mu[1]),
+              sprintf("$\\mathsf{W}_3(%g,\\,\\mathbf{I}_3)$ (escala)", h$nu_om),
+              sprintf("$\\mathsf{G}(%g, %g)$ (forma, tasa)", h$a_l, h$b_l)),
+     just = c(sprintf("Media previa $%g\\,\\mathbf{I}_3$ (varianzas pequeñas en la escala $[0,1]$) con los grados de libertad mínimos para que exista la media ($\\nu = 5$).", h$S_e[1, 1] / (h$nu_e - 4)),
+              "Centrada en el punto medio del rango, con varianza mayor que el rango.",
+              sprintf("Grados de libertad mínimos útiles ($\\nu = %g$) y matriz de escala identidad: $\\E[\\mathbf{\\Omega}] = %g\\,\\mathbf{I}_3$.", h$nu_om, h$nu_om),
+              sprintf("Media %g y desviación %g: $\\lambda$ mide el suavizado relativo a $\\mathbf{\\Omega}$ (sin $\\tau$ separado), por lo que se esperan valores grandes.", h$a_l / h$b_l, sqrt(h$a_l) / h$b_l)))
+names(rh) <- c("Parámetro", "Previa", "Justificación")
+tab(rh, "Previas del GMRF multivariado (iguales en los tres escenarios; no dependen de $\\sigma_0$ ni de la imagen original).", align = c("l", "p{4cm}", "p{8cm}"), size = "footnotesize")
+```
+
+Las previas (Tabla \ref{tab:rgb_hiper}) son débilmente informativas, iguales en los tres escenarios y no usan $\sigma_0$ ni la imagen original. Se corrieron tres cadenas por escenario con inicios dispersos: $\mathbf{\Sigma}\in\{`r paste(fmt(RG$sig10$config$inicios$sigma, 3), collapse = ", ")`\}\cdot\mathbf{I}_3$, $\mathbf{\Omega}\in\{`r paste(fmt(RG$sig10$config$inicios$omega, 2), collapse = ", ")`\}\cdot\mathbf{I}_3$, $\lambda\in\{`r paste(format(RG$sig10$config$inicios$lambda, big.mark = "", scientific = FALSE), collapse = ", ")`\}$ y $\boldsymbol\mu\in\{`r paste(fmt(RG$sig10$config$inicios$mu, 1), collapse = ", ")`\}\cdot\boldsymbol{1}$; la matriz $\boldsymbol{X}$ inicial es $\boldsymbol{Y}$ en la cadena 1, $\boldsymbol{Y}$ más ruido $\mathsf{N}(0,0.1^2)$ en la 2 y la media condicional suavizada de $\boldsymbol{Y}$ en la 3 (solo usa $\boldsymbol{Y}$). Ningún $\mathbf{\Sigma}$ inicial coincide con $\sigma_0^2\mathbf{I}_3$. Las corridas finales tienen $T = `r ym(format(sapply(RG, function(r) r$config$n_iter), big.mark = "", scientific = FALSE))`$ iteraciones (para $\sigma_0=`r ym(fmt(sig0s, 2))`$; el escenario de mayor ruido se prolongó, como se explica en la Sección \ref{sec:rgb_conv}) con calentamiento $T_0 = `r RG$sig10$config$burn`$. El número de iteraciones se eligió con una corrida piloto y una corrida previa de `r format(D$rgb_35k$sig10$config$n_iter, big.mark = "", scientific = FALSE)` iteraciones, en la cual el menor ESS de los elementos del criterio era `r fmt(min(sapply(D$rgb_35k, function(r) min(r$criterio$ess))), 0)`, de modo que alcanzar $400$ en todos los escenarios exigía como mínimo `r fmt(400 / min(sapply(D$rgb_35k, function(r) min(r$criterio$ess))), 1)` veces las iteraciones útiles de esa corrida; la decisión no usa la imagen verdadera. Los pasos de $\lambda$ y del movimiento de escala se adaptan solo en el calentamiento (objetivo $25$--$50\%$). Los cálculos corrieron en paralelo, con puntos de control que se verificaron con cortes simulados y con una interrupción real: el resultado es idéntico al de una corrida sin cortes porque se restaura el estado del generador de números aleatorios.
+
+## Convergencia {#sec:rgb_conv}
+
+```{r rgb_conv}
+cr <- lapply(RG, function(r) r$criterio)
+lab_crit <- function(p) {
+     o <- p
+     o <- sub("^lw", "$(\\\\lambda\\\\Omega)_{", o); o <- ifelse(grepl("^\\$\\(", o), paste0(o, "}$"), o)
+     o <- gsub("^s([0-9])([0-9])$", "$\\\\Sigma_{\\1\\2}$", o)
+     o <- sub("mu_R", "$\\\\mu_R$", o); o <- sub("mu_G", "$\\\\mu_G$", o); o <- sub("mu_B", "$\\\\mu_B$", o)
+     o }
+```
+
+El criterio, declarado antes de correr, exige ESS combinado $\ge 400$ y cota superior de $\hat R$ menor que $1.05$ para los `r n_crit` elementos identificados: los seis de $\lambda\mathbf{\Omega}$, los seis de $\mathbf{\Sigma}$ y los tres de $\boldsymbol\mu$. $\lambda$ y $\mathbf{\Omega}$ por separado solo se reportan, porque no están identificados por separado (Figura \ref{fig:rgb_cresta}).
+
+```{r rgb_crit_vars, include = FALSE}
+describir <- function(n, k) {
+     c_ <- cr[[n]]; f <- c_[!c_$cumple, ]
+     if (nrow(f) == 0) return(sprintf("en $\\sigma_0 = %s$ ($T = %s$) se cumple en las %d combinaciones (ESS mínimo %s; cota superior de $\\hat R$ de hasta %s)", fmt(sig0s[k], 2), nf(RG[[n]]$config$n_iter), n_crit, fmt(min(c_$ess), 0), fmt(max(c_$rhat_sup), 3)))
+     sprintf("en $\\sigma_0 = %s$ ($T = %s$) se cumple en %d de %d combinaciones; no cumplen %s", fmt(sig0s[k], 2), nf(RG[[n]]$config$n_iter), sum(c_$cumple), n_crit, y_lista(lab_crit(f$parametro)))
+}
+txt_cumple <- paste(sapply(seq_along(NIV_GAUSS), function(k) describir(NIV_GAUSS[k], k)), collapse = "; ")
+r20 <- RG$sig20; dr <- r20$diagnosticos$resumen; d1 <- D$rgb20_100k; c1 <- d1$criterio; f1 <- c1[!c1$cumple, ]
+c20 <- cr$sig20
+es_s <- grepl("^s[0-9]", c20$parametro); es_l <- grepl("^lw", c20$parametro); es_m <- grepl("^mu", c20$parametro)
+nm6 <- c("s11", "s21", "s31", "s22", "s32", "s33"); nm_lw <- c("lw11", "lw21", "lw31", "lw22", "lw32", "lw33")
+gw <- r20$diagnosticos$geweke[, c20$parametro]
+n_gw <- sum(abs(gw) > 1.96); n_gw_t <- length(gw); n_gw_s <- sum(abs(gw[, es_s]) > 1.96); n_gw_s_t <- length(gw[, es_s])
+zmax_l <- max(abs(gw[, es_l])); zmax_m <- max(abs(gw[, es_m]))
+z_cad <- sapply(1:3, function(k) sprintf("de $%s$ a $%s$", fmt(min(gw[k, es_s]), 1), fmt(max(gw[k, es_s]), 1)))
+n_gw_otros <- sapply(c("sig05", "sig10"), function(n) { g <- RG[[n]]$diagnosticos$geweke[, cr[[n]]$parametro]; sum(abs(g) > 1.96) })
+dm_s <- abs(d1$resumen[nm6, "media"] - dr[nm6, "media"]) / dr[nm6, "de"]
+dm_l <- abs(d1$resumen[nm_lw, "media"] - dr[nm_lw, "media"]) / dr[nm_lw, "de"]
+bm <- r20$bm_ess
+rat_s <- r20$diagnosticos$ess_total[nm6] / bm$Sigma
+rat_l <- r20$diagnosticos$ess_total[nm_lw] / bm$LamOmega
+mse_g <- c(d1$mse, rg_gl$mse_restaurada[3]); snr_g <- c(d1$snr, rg_gl$snr_restaurada[3])
+```
+
+Con las corridas finales, `r txt_cumple`. En las dos corridas de $\sigma_0=0.05$ y $0.10$ bastaron $T=`r nf(RG$sig05$config$n_iter)`$ iteraciones; las corridas previas de $35\,000$ iteraciones incumplían el criterio en los tres escenarios (`r y_lista(sapply(D$rgb_35k, function(r) sum(r$criterio$cumple)))` de `r n_crit` combinaciones, respectivamente).
+
+**Prolongación en $\sigma_0 = 0.20$.** Con $T = `r nf(d1$config$n_iter)`$, como en los otros dos escenarios, el criterio **no se cumplía** en $\sigma_0 = 0.20$: se cumplía en `r sum(c1$cumple)` de `r n_crit` combinaciones y fallaban `r y_lista(lab_crit(f1$parametro))` por la cota superior del $\hat R$ (`r fmt(min(f1$rhat_sup), 3)` a `r fmt(max(f1$rhat_sup), 3)`), aunque el ESS era suficiente (`r fmt(min(f1$ess), 0)` a `r fmt(max(f1$ess), 0)`). El auditor interno lo caracterizó como **mezcla lenta y no como modos distintos**: las medias por cadena se separaban entre $-0.22$ y $+0.20$ desviaciones estándar posteriores (cerca de $1\%$ de cada elemento), la cadena 1 hacía una excursión larga a la cola entre las iteraciones $11\,800$ y $31\,400$, y el $\hat R$ dependía de la ventana. Los autores decidieron prolongar solo este escenario a $T = `r nf(r20$config$n_iter)`$ **sin cambiar nada más**: mismo calentamiento, semillas, previas, inicios y criterio. Las primeras $100\,000$ iteraciones de cada cadena son idénticas a las de la corrida corta (el respaldo está en `rgb_sig20_n100k.rds`), de modo que se trata de una prolongación pura. Con $T = `r nf(r20$config$n_iter)`$ el criterio se cumple en `r sum(c20$cumple)` de `r n_crit` combinaciones (Tabla \ref{tab:rgb_conv_tab}): $\mathbf{\Sigma}$ con ESS de `r fmt(min(c20$ess[es_s]), 0)` a `r fmt(max(c20$ess[es_s]), 0)` y cota superior del $\hat R$ de hasta `r fmt(max(c20$rhat_sup[es_s]), 4)`; $\lambda\mathbf{\Omega}$ con ESS de `r fmt(min(c20$ess[es_l]), 0)` a `r fmt(max(c20$ess[es_l]), 0)` y cota de hasta `r fmt(max(c20$rhat_sup[es_l]), 4)`.
+
+**Efecto de la prolongación.** No cambia las conclusiones. Las medias posteriores de los elementos de $\mathbf{\Sigma}$ cambian entre `r fmt(min(dm_s), 2)` y `r fmt(max(dm_s), 2)` desviaciones estándar posteriores y las de $\lambda\mathbf{\Omega}$ menos de `r fmt(ceiling(100 * max(dm_l)) / 100, 2)`; la media de $\lambda$ pasa de `r fmt(d1$resumen["lambda", "media"], 0)` a `r fmt(dr["lambda", "media"], 0)`, el MSE global de `r fmt(mse_g[1], 6)` a `r fmt(mse_g[2], 6)` y la SNR global de `r fmt(snr_g[1], 2)` a `r fmt(snr_g[2], 2)` dB.
+
+**Geweke.** Con las ventanas por defecto (primer $10\%$ y último $50\%$ de cada cadena), `r n_gw` de los `r n_gw_t` valores de los elementos del criterio en $\sigma_0 = 0.20$ superan $|z|=1.96$, todos en $\mathbf{\Sigma}$ (`r n_gw_s` de `r n_gw_s_t`); en $\lambda\mathbf{\Omega}$ y en $\boldsymbol\mu$, $|z|\le `r fmt(max(zmax_l, zmax_m), 2)`$. Por cadena, $z$ va `r z_cad[1]` en la cadena 1, `r z_cad[2]` en la 2 y `r z_cad[3]` en la 3. Se reportan tal cual, sin cambiar las ventanas. El auditor no encontró falta real de convergencia y atribuye el resultado a tres causas que se combinan: (i) una excursión de la cadena 1 al inicio del periodo posterior al calentamiento, de aproximadamente una desviación estándar posterior durante unas $20\,000$ iteraciones, que cae en la ventana inicial del $10\%$; (ii) la mezcla lenta de $\mathbf{\Sigma}$, con fluctuaciones de $0.3$ a $0.4$ desviaciones estándar en las cadenas 2 y 3; y (iii) que `spectrum0.ar` subestima la varianza del promedio entre $2$ y $3$ veces (con batch means, $|z|$ queda entre $2$ y $5$). Las variantes del diagnóstico (batch means, otras ventanas) se usaron solo para entender el estadístico y no como criterio. En $\sigma_0 = 0.05$ y $0.10$ superan $|z|=1.96$ solo `r y_lista(n_gw_otros)` de $45$ valores, casi todos de $\mu_R$, que no afecta a $\hat{\boldsymbol{x}}$.
+
+**Sensibilidad del ESS.** Con batch means (lotes de `r nf(bm$lote)` iteraciones, ESS sumado sobre las tres cadenas), el ESS de $\mathbf{\Sigma}$ queda entre `r fmt(min(bm$Sigma), 0)` y `r fmt(max(bm$Sigma), 0)` y el de $\lambda\mathbf{\Omega}$ entre `r fmt(min(bm$LamOmega), 0)` y `r fmt(max(bm$LamOmega), 0)`, ambos por encima de $400$. El estimador autorregresivo de `coda` da para $\mathbf{\Sigma}$ un ESS `r fmt(min(rat_s), 1)` a `r fmt(max(rat_s), 1)` veces mayor que el de batch means (`r fmt(min(rat_l), 1)` a `r fmt(max(rat_l), 1)` en $\lambda\mathbf{\Omega}$), es decir, sobrestima la información de $\mathbf{\Sigma}$; según el auditor, con $100\,000$ iteraciones el ESS de $\Sigma_{BG}$ por batch means (lotes de $3000$) habría sido $395$, por lo que la prolongación era necesaria también con ese estimador. Además, sumar los ESS de las cadenas, como hace `coda`, sobrestima la información cuando las cadenas discrepan. Todo esto es un análisis de sensibilidad: el criterio declarado sigue siendo el de `coda`.
+
+
+```{r rgb_conv_tab}
+ct <- cr$sig05[, c("parametro")]
+tt <- data.frame(lab_crit(ct), sapply(NIV_GAUSS, function(n) sprintf("%s%s (%s)", fmt(cr[[n]]$ess, 0), ifelse(cr[[n]]$cumple, "", "$^{*}$"), fmt(cr[[n]]$rhat_sup, 3))))
+names(tt) <- c("", E_gau)
+tab(tt, "ESS combinado (cota superior de $\\hat R$ entre paréntesis) de los elementos que entran en el criterio de convergencia del GMRF RGB ($T = 100\\,000$ en $\\sigma_0=0.05$ y $0.10$; $T = 300\\,000$ en $\\sigma_0=0.20$). $^{*}$: no cumple.", align = "lccc", size = "scriptsize")
+acr <- sapply(RG, function(r) range(r$tasa_acept))
+```
+
+La Tabla \ref{tab:rgb_conv_tab} muestra los resultados por elemento. Las tasas de aceptación de Metropolis--Hastings (en las tres cadenas y los tres escenarios) están entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "lambda"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "lambda"]))), 2)` para $\lambda$ y entre `r fmt(min(sapply(RG, function(r) min(r$tasa_acept[, "escala"]))), 2)` y `r fmt(max(sapply(RG, function(r) max(r$tasa_acept[, "escala"]))), 2)` para el movimiento de escala. En el Apéndice \ref{ap:diag} se listan los ESS, los $\hat R$ y los estadísticos de Geweke de todos los parámetros y las trazas. $\boldsymbol\mu$ tiene un ESS muy alto y sus valores aislados de Geweke no afectan a $\hat{\boldsymbol{x}}$.
+
+## Resultados en los tres escenarios
+
+```{r rgb_met}
+rt <- rmet
+rt$esc <- rep(E_gau, each = 4); rt$amb <- ifelse(rt$ambito == "global", "global", paste("canal", rt$ambito))
+rt$sh <- ifelse(is.na(rt$sigma_hat), "--", fmt(rt$sigma_hat, 4))
+rtt <- data.frame(rt$esc, rt$amb, fmt(rt$mse_y, 6), fmt(rt$mse_restaurada, 6), fmt(rt$snr_y, 2), fmt(rt$snr_restaurada, 2), fmt(rt$snr_restaurada - rt$snr_y, 2), rt$sh)
+names(rtt) <- c("Escenario", "Ámbito", "MSE $\\boldsymbol{y}$", "MSE $\\hat x$", "SNR $\\boldsymbol{y}$", "SNR $\\hat x$", "Ganancia (dB)", "$\\hat\\sigma_k$")
+tab(rtt, "Calidad de la restauración del GMRF RGB frente a la imagen verdadera, global y por canal (SNR en dB). $\\hat\\sigma_k=\\sqrt{\\E[\\Sigma_{kk}\\mid\\boldsymbol{y}]}$.", align = "llrrrrrr", size = "footnotesize")
+```
+
+```{r rgb_comparacion, fig.cap = "GMRF RGB: imagen original, contaminada y restaurada ($\\hat{\\boldsymbol{x}}_i=\\E(\\boldsymbol{X}_i\\mid\\boldsymbol{y})$, recortada a $[0,1]$ solo para visualizar) para $\\sigma_0=0.05$ (fila superior), $0.10$ (centro) y $0.20$ (inferior).", out.width = "0.58\\linewidth"}
+knitr::include_graphics(f_fig("rgb_comparacion.png"))
+```
+
+
+**Calidad.** La restauración mejora la SNR global en `r y_lista(fmt(g_rg, 2))` dB para $\sigma_0=`r ym(fmt(sig0s, 2))`$ (Tabla \ref{tab:rgb_met}), y el MSE global baja de `r y_lista(fmt(rg_gl$mse_y, 4))` a `r y_lista(fmt(rg_gl$mse_restaurada, 4))`. Como en grises, la ganancia crece con el ruido, pero con $\sigma_0=0.05$ es mayor que en grises (`r fmt(g_rg[1], 2)` frente a `r fmt(g_gm[1], 2)` dB), lo que es compatible con que el modelo multivariado aproveche la dependencia entre canales. Por canal, la mejora es de `r fmt(min(rmet$snr_restaurada[rmet$ambito != "global"] - rmet$snr_y[rmet$ambito != "global"]), 2)` a `r fmt(max(rmet$snr_restaurada[rmet$ambito != "global"] - rmet$snr_y[rmet$ambito != "global"]), 2)` dB, sin que ningún canal quede peor que la imagen contaminada.
+
+```{r rgb_sigma}
+rs_r <- function(n, p) RG[[n]]$diagnosticos$resumen[p, ]
+nm6 <- c("s11", "s21", "s31", "s22", "s32", "s33")
+et6 <- c("$\\Sigma_{RR}$", "$\\Sigma_{GR}$", "$\\Sigma_{BR}$", "$\\Sigma_{GG}$", "$\\Sigma_{BG}$", "$\\Sigma_{BB}$")
+sg_post <- sapply(NIV_GAUSS, function(n) sapply(nm6, function(p) ic_sci(rs_r(n, p)["media"], rs_r(n, p)["q2.5"], rs_r(n, p)["q97.5"], 2)))
+sg <- rbind(sg_post, sapply(sig0s, function(s) sprintf("%s / 0", sci(s^2, 2))), sprintf("%d de 6", cubre_sigma))
+sg <- data.frame(c(et6, "Valor de simulación (diagonal / fuera de la diagonal)", "Elementos cuyo IC 95 \\% cubre el valor de simulación"), sg)
+names(sg) <- c("", E_gau)
+tab(sg, "Posterior de $\\mathbf{\\Sigma}$ (media [IC 95 \\%]) frente a la matriz de simulación $\\sigma_0^2\\mathbf{I}_3$.", align = "lccc", size = "scriptsize")
+corr_t <- sapply(NIV_GAUSS, function(n) RG[[n]]$cor_sigma[, "media"])
+```
+
+**Estimación de $\mathbf{\Sigma}$ frente a $\sigma_0^2\mathbf{I}_3$.** La matriz de simulación es diagonal con $\sigma_0^2$ en la diagonal. La Tabla \ref{tab:rgb_sigma} compara con ella la posterior: **ningún intervalo de $95\%$ cubre los valores de simulación** (`r ym(cubre_sigma)` de $6$ elementos cubiertos para $\sigma_0=`r ym(fmt(sig0s, 2))`$). Las desviaciones estimadas $\hat\sigma_k$ son menores que $\sigma_0$ con ruido débil (`r paste(fmt(rmet$sigma_hat[rmet$nivel == "sig05" & rmet$ambito != "global"], 4), collapse = ", ")` para R, G y B con $\sigma_0 = 0.05$) y se acercan a él al crecer el ruido (`r paste(fmt(rmet$sigma_hat[rmet$nivel == "sig20" & rmet$ambito != "global"], 4), collapse = ", ")` con $\sigma_0=0.20$), la misma especificación errónea que en grises y en el Ising: el campo absorbe parte del ruido como textura y parte de la textura fina pasa al ruido. La verosimilitud marginal con $\boldsymbol{X}$ integrado lo confirma (Sección \ref{sec:rgb_marg}), de modo que es una propiedad del modelo y no un artefacto del MCMC. Además, **$\mathbf{\Sigma}$ estimada tiene correlaciones mayormente negativas entre canales** (`r sum(corr_t < 0)` de las `r length(corr_t)`), a pesar de que el ruido simulado es independiente: `r paste(sprintf("$\\rho_{RG}=%s$, $\\rho_{RB}=%s$, $\\rho_{GB}=%s$", fmt(corr_t[1, ], 2), fmt(corr_t[2, ], 2), fmt(corr_t[3, ], 2)), collapse = "; ")` (para $\sigma_0 = 0.05$, $0.10$ y $0.20$). Una explicación cualitativa, no verificada con los autovectores, es que $\lambda\mathbf{\Omega}$ tiene correlaciones parciales fuertes entre canales, de modo que la dirección de luminancia (los tres canales moviéndose juntos) queda absorbida por el campo y el residuo asignado a $\mathbf{\Sigma}$ se concentra en direcciones de contraste de color, que inducen correlaciones negativas. Hay que leer $\hat{\mathbf{\Sigma}}$, por tanto, como la covarianza de lo que el campo no explica y no como una estimación directa del ruido simulado.
+
+```{r rgb_post_tab}
+rr <- function(n, p) RG[[n]]$diagnosticos$resumen[p, ]
+mu_t <- sapply(NIV_GAUSS, function(n) sapply(c("mu_R", "mu_G", "mu_B"), function(p) ic(rr(n, p)["media"], rr(n, p)["q2.5"], rr(n, p)["q97.5"], 3)))
+lw_d <- sapply(NIV_GAUSS, function(n) sapply(c("lw11", "lw22", "lw33"), function(p) fmt(rr(n, p)["media"], 1)))
+lw_o <- sapply(NIV_GAUSS, function(n) sapply(c("lw21", "lw31", "lw32"), function(p) fmt(rr(n, p)["media"], 1)))
+la_t <- sapply(NIV_GAUSS, function(n) ic(rr(n, "lambda")["media"], rr(n, "lambda")["q2.5"], rr(n, "lambda")["q97.5"], 0))
+pt <- data.frame(c("$\\mu_R$", "$\\mu_G$", "$\\mu_B$", "$\\lambda$ media [IC 95 \\%]", "$(\\lambda\\Omega)_{RR}$", "$(\\lambda\\Omega)_{GG}$", "$(\\lambda\\Omega)_{BB}$", "$(\\lambda\\Omega)_{GR}$", "$(\\lambda\\Omega)_{BR}$", "$(\\lambda\\Omega)_{BG}$"),
+                 rbind(mu_t, la_t, lw_d, lw_o))
+names(pt) <- c("", E_gau)
+tab(pt, "Posterior de $\\boldsymbol\\mu$ (media [IC 95 \\%]), $\\lambda$ y $\\lambda\\mathbf{\\Omega}$ (medias) en el GMRF RGB.", align = "lccc", size = "scriptsize")
+```
+
+**Parámetros del campo.** La Tabla \ref{tab:rgb_post_tab} muestra que $\hat{\boldsymbol\mu}$ es estable entre escenarios y está de acuerdo con las medias marginales de la imagen (más rojo que verde y azul). $\lambda$ tiene una posterior amplia y asimétrica, algo esperable porque solo el producto $\lambda\mathbf{\Omega}$ está identificado; los elementos de $\lambda\mathbf{\Omega}$ disminuyen al aumentar el ruido, de modo que el campo suaviza menos en términos de precisión condicional, igual que $\hat\lambda$ en grises. Las correlaciones parciales fuertes entre canales (elementos fuera de la diagonal de $\lambda\mathbf{\Omega}$, de signo negativo entre R--G y G--B) penalizan las diferencias de luminancia entre vecinos.
+
+```{r rgb_marg_calc, include = FALSE}
+rm_ <- D$rgb_marg
+dentro_s <- sapply(NIV_GAUSS, function(n) { r <- rm_[[n]]; sum(r$moda$Sigma >= r$ic$Sigma$q2.5 & r$moda$Sigma <= r$ic$Sigma$q97.5) })
+dentro_l <- sapply(NIV_GAUSS, function(n) { r <- rm_[[n]]; sum(r$moda$Lam >= r$ic$Lam$q2.5 & r$moda$Lam <= r$ic$Lam$q97.5) })
+dentro_m <- sapply(NIV_GAUSS, function(n) { r <- rm_[[n]]; sum(r$moda$mu >= r$ic$mu[, "q2.5"] & r$moda$mu <= r$ic$mu[, "q97.5"]) })
+dentro_la <- sapply(NIV_GAUSS, function(n) { r <- rm_[[n]]; r$moda$lambda >= r$ic$lambda["q2.5"] & r$moda$lambda <= r$ic$lambda["q97.5"] })
+mg_r <- NULL
+```
+
+### Verificación con la verosimilitud marginal {#sec:rgb_marg}
+
+Se verificó el MCMC con la posterior marginal $p(\boldsymbol{y}\mid\boldsymbol\theta)$ en la que $\boldsymbol{X}$ se integra en forma cerrada (usa solo $\boldsymbol{Y}$): se maximizó mediante BFGS y se comparó la moda con los intervalos de credibilidad del MCMC (Tabla \ref{tab:rgb_marg_tab} del Apéndice \ref{ap:diag}). En $\sigma_0=0.05$ y $0.10$ la optimización converge y todas las entradas de $\mathbf{\Sigma}$, de $\lambda\mathbf{\Omega}$ y de $\boldsymbol\mu$ caen dentro de los intervalos del MCMC; la moda de $\lambda$ queda también dentro del intervalo, por encima de la media, como cabe esperar de una posterior asimétrica y de una moda calculada sin jacobiano. `r if (any(sapply(NIV_GAUSS, function(n) rm_[[n]]$convergencia) != 0)) "En algún escenario el BFGS no convergió, de modo que la validación se limita a las matrices y a $\\boldsymbol\\mu$." else sprintf("En $\\sigma_0=0.20$ se usó la corrida de $%s$ iteraciones (con $100\\,000$ el BFGS no convergía): ahora converge y caen dentro del intervalo $%d$ de $9$ entradas de $\\mathbf{\\Sigma}$, $%d$ de $9$ de $\\lambda\\mathbf{\\Omega}$ y $%d$ de $3$ de $\\boldsymbol\\mu$, además de la moda de $\\lambda$.", nf(rm_$sig20$n_iter), dentro_s[3], dentro_l[3], dentro_m[3])` Por tanto, la subestimación del ruido y las correlaciones negativas de $\hat{\mathbf{\Sigma}}$ también aparecen con $\boldsymbol{X}$ integrado y no son un artefacto del MCMC.
+
+**Efecto de $\lambda$ y $\mathbf{\Omega}$ en colores, bordes y detalles.** La media condicional plug-in $\E(\boldsymbol{X}\mid\boldsymbol{y},\hat{\boldsymbol\theta})$ con $\hat\Lambda=\E[\lambda\mathbf{\Omega}]$, $\hat\lambda=\E[\lambda]$ y $\mathbf{\Omega}=\hat\Lambda/\hat\lambda$ (de modo que se permanezca en la cresta) se evaluó con $\lambda\in\{\hat\lambda/10,\hat\lambda,10\hat\lambda\}=\{`r paste(fmt(D$rgb_lfijo$lambda, 0), collapse = ", ")`\}$ para $\sigma_0=0.10$ (Figura \ref{fig:rgb_lambda_fijo} del Apéndice \ref{ap:diag}). Los MSE son `r ym(fmt(D$rgb_lfijo$mse, 6))`; el panel central reproduce el MSE de $\hat{\boldsymbol{x}}$ del MCMC (`r fmt(rg_gl$mse_restaurada[2], 6)`). Un $\lambda$ menor deja ruido de color en las zonas planas, y uno mayor suaviza más, a costa de los contornos y de los detalles de las texturas (el patrón de la bandera, el rostro y las costuras del traje). El valor $10\hat\lambda$ da un MSE algo menor, pero **no se propone como alternativa**: elegirlo implicaría mirar la imagen verdadera. Como $\mathbf{\Omega}$ solo entra por $\lambda\mathbf{\Omega}$ y su estructura fuera de la diagonal acopla los canales, el efecto sobre los colores es el de una suavización conjunta que conserva la dirección de luminancia y suaviza más la crominancia.
+
+
+**Incertidumbre por píxel y canal.** La desviación estándar posterior media de los tres canales es casi uniforme (Figura \ref{fig:rgb_sd}) y los intervalos de $95\%$ de los píxeles monitoreados (Figura \ref{fig:rgb_ic_pixeles} del Apéndice \ref{ap:diag}) cubren el valor verdadero en `r ym(sprintf("%d de %d", cov_r[1, ], cov_r[2, ]))` casos (píxel y canal) para $\sigma_0=`r ym(fmt(sig0s, 2))`$.
+
+```{r rgb_sd, fig.cap = "Desviación estándar posterior media de los tres canales en el GMRF RGB para $\\sigma_0 = 0.05$, $0.10$ y $0.20$ (misma escala de color).", out.width = "0.75\\linewidth"}
+knitr::include_graphics(f_fig("rgb_sd.png"))
+```
+
+
+**Bordes, detalles y colores.** Con $\sigma_0=0.05$ la imagen restaurada se ve limpia y con colores fieles. Con $\sigma_0=0.10$ el grano de color desaparece de las zonas planas (fondo, traje) y los contornos principales se mantienen. Con $\sigma_0=0.20$ la restauración sigue siendo reconocible, pero queda un moteado residual de color y los bordes se suavizan; los detalles finos (letras del parche, estrellas de la bandera) se pierden. Por zonas (Tabla \ref{tab:err_zona}), el MSE de los píxeles de borde es de `r y_lista(fmt(err_zona$h_b[7:9], 4))` y el de las zonas homogéneas de `r y_lista(fmt(err_zona$h_i[7:9], 4))`, con reducciones frente a la imagen contaminada de `r y_lista(fmt(err_zona$y_b[7:9] / err_zona$h_b[7:9], 1))` veces en los bordes y `r y_lista(fmt(err_zona$y_i[7:9] / err_zona$h_i[7:9], 1))` en las zonas homogéneas.
+
+# Incertidumbre posterior y calibración {#sec:incert}
+
+Esta sección responde la segunda parte de la pregunta central: qué información aporta la posterior además de la restauración. Se mide la incertidumbre de cada píxel con $\sqrt{\hat\pi_i(1-\hat\pi_i)}$ en el modelo de Ising (desviación estándar de la indicadora $\mathbb{I}(X_i=+1)$) y con la desviación estándar posterior de $X_i$ en grises (en RGB, el promedio de los tres canales). Se compara con los bordes de dos formas: (a) a partir de $\hat x$, sin la verdad, y (b) a partir de la imagen original, solo para evaluar. También se compara con el error realizado, y se estudia la calibración. Todos estos análisis se hicieron después de las inferencias y no se usaron para modificar nada.
+
+```{r incert_tab}
+inc <- D$incert
+ti <- data.frame(c("Incertidumbre media", "Razón incertidumbre borde / no borde (a)", "Razón borde / no borde (b)", "Fracción del $5\\%$ más incierto que cae en borde (a)", "Fracción en borde (b)", "Fracción de píxeles en borde (b)", "Spearman(incertidumbre, $|$error$|$)", "Error medio en el $5\\%$ más incierto", "Error medio en el resto"),
+     rbind(fmt(inc$ising[, "u_media"], 4), fmt(inc$ising[, "a.razon"], 2), fmt(inc$ising[, "b.razon"], 2), pct(inc$ising[, "a.top_en_borde"], 1), pct(inc$ising[, "b.top_en_borde"], 1), pct(inc$ising[, "b.prop_borde"], 1),
+           fmt(inc$ising[, "spearman_u_error"], 2), pct(inc$ising[, "error_top"], 1), pct(inc$ising[, "error_resto"], 2)))
+names(ti) <- c("", E_isi)
+tab(ti, "Incertidumbre posterior frente a los bordes y al error en el modelo de Ising (incertidumbre $=\\sqrt{\\hat\\pi_i(1-\\hat\\pi_i)}$; el error es la discrepancia de $\\hat x_i$ con la imagen verdadera).", align = "lccc", size = "footnotesize")
+tg <- function(m, esc) data.frame(c("Incertidumbre media", "Razón borde / no borde (a)", "Razón borde / no borde (b)", "Fracción del $5\\%$ más incierto en borde (a)", "Fracción en borde (b)", "Fracción de píxeles en borde (b)", "Spearman(incertidumbre, $|$error$|$)", "Error medio en el $5\\%$ más incierto (MSE)", "Error medio en el resto (MSE)"),
+     rbind(fmt(m[, "u_media"], 4), fmt(m[, "a.razon"], 3), fmt(m[, "b.razon"], 3), pct(m[, "a.top_en_borde"], 1), pct(m[, "b.top_en_borde"], 1), pct(m[, "b.prop_borde"], 1), fmt(m[, "spearman_u_error"], 2),
+           fmt(m[, "error_top"], 4), fmt(m[, "error_resto"], 4)))
+tgg <- tg(inc$gmrf); names(tgg) <- c("", E_gau)
+trg <- tg(inc$rgb);  names(trg) <- c("", E_gau)
+```
+
+## Distribución de la incertidumbre
+
+**Modelo de Ising.** La incertidumbre $\sqrt{\hat\pi_i(1-\hat\pi_i)}$ se concentra en los contornos y en los píxeles aislados (Figura \ref{fig:incertidumbre_ising}). La Tabla \ref{tab:incert_tab} muestra que es `r ym(fmt(inc$ising[, "b.razon"], 1))` veces mayor en los píxeles de borde que en los demás (según la verdad, (b); `r ym(fmt(inc$ising[, "a.razon"], 1))` según $\hat x$, (a)) para $\rho_0=`r ym(fmt(rho0s, 2))`$, aunque los bordes son solo `r pc(inc$ising[1, "b.prop_borde"], 1)` de los píxeles. Esta razón disminuye al crecer el ruido, porque la incertidumbre se extiende también a las zonas homogéneas. Es la información adicional más clara que aporta la posterior en el caso binario: señala *dónde* el modelo duda. La incertidumbre predice parcialmente el error: el error medio en el $5\%$ de píxeles más inciertos es `r ym(pct(inc$ising[, "error_top"], 1))`, frente a `r ym(pct(inc$ising[, "error_resto"], 2))` en el resto, aunque la correlación de Spearman es modesta (`r ym(fmt(inc$ising[, "spearman_u_error"], 2))`). Con ruido débil, buena parte del $5\%$ más incierto son píxeles ruidosos aislados en el fondo, y no bordes (la fracción que cae en el borde (a) es `r y_lista(pct(inc$ising[, "a.top_en_borde"], 0))`).
+
+```{r incertidumbre_ising, fig.cap = "Incertidumbre posterior del modelo de Ising. Fila superior: $\\sqrt{\\hat\\pi_i(1-\\hat\\pi_i)}$. Filas centro e inferior: el $5\\%$ de píxeles más inciertos (rojo si es borde, negro si no) frente al borde de $\\hat x$ (a) y de la imagen original (b); $\\rho_0=0.05$, $0.10$ y $0.20$.", out.width = "0.75\\linewidth"}
+knitr::include_graphics(f_fig("incertidumbre_ising.png"))
+```
+
+**Modelos gaussianos.** Aquí la situación es distinta. La desviación estándar posterior es casi constante (Figuras \ref{fig:gmrf_sd} y \ref{fig:rgb_sd}): la razón entre el borde y el no borde es `r y_lista(fmt(inc$gmrf[, "b.razon"], 3))` en grises y `r y_lista(fmt(inc$rgb[, "b.razon"], 3))` en RGB (con (a) o (b)), esencialmente uno, y solo el marco de la imagen, donde los píxeles tienen menos vecinos, resalta con $\sigma_0 = 0.20$. La razón es estructural: en el GMRF la varianza condicional $v_i$ depende de los vecinos solo por el número de vecinos $d_i$ y de los parámetros globales, no de los valores observados; la posterior marginal de $X_i$ hereda esa homogeneidad. La incertidumbre apenas anticipa el error: las correlaciones de Spearman entre la desviación estándar y el error absoluto son `r y_lista(fmt(inc$gmrf[, "spearman_u_error"], 2))` en grises y `r y_lista(fmt(inc$rgb[, "spearman_u_error"], 2))` en RGB. Así, en los modelos gaussianos la desviación estándar posterior informa del nivel global de incertidumbre, que crece con el ruido (de `r fmt(inc$gmrf[1, "u_media"], 3)` a `r fmt(inc$gmrf[3, "u_media"], 3)` en grises y de `r fmt(inc$rgb[1, "u_media"], 3)` a `r fmt(inc$rgb[3, "u_media"], 3)` en RGB), pero no de su distribución espacial. Las Tablas \ref{tab:inc_g} y \ref{tab:inc_r} del Apéndice \ref{ap:diag} dan el detalle.
+
+## Calibración de los intervalos y de las probabilidades {#sec:calib}
+
+```{r calib_tab}
+cb <- data.frame(c("GMRF grises", "GMRF grises", "GMRF grises", "GMRF RGB", "GMRF RGB", "GMRF RGB"),
+                 rep(E_gau, 2),
+                 pct(c(inc$gmrf[, "cobertura"], inc$rgb[, "cobertura"]), 1),
+                 pct(c(inc$gmrf[, "cobertura_borde_a"], inc$rgb[, "cobertura_borde_a"]), 1),
+                 pct(c(inc$gmrf[, "cobertura_no_borde_a"], inc$rgb[, "cobertura_no_borde_a"]), 1),
+                 pct(c(inc$gmrf[, "cobertura_borde_b"], inc$rgb[, "cobertura_borde_b"]), 1),
+                 pct(c(inc$gmrf[, "cobertura_no_borde_b"], inc$rgb[, "cobertura_no_borde_b"]), 1))
+names(cb) <- c("Modelo", "Escenario", "Global", "Borde (a)", "No borde (a)", "Borde (b)", "No borde (b)")
+tab(cb, "Cobertura empírica de los intervalos de credibilidad nominales de $95\\%$ por píxel (aproximación normal, media $\\pm$ z DE) frente a la imagen verdadera: global y por tipo de píxel ($\\hat x$ (a) o imagen original (b)).", align = "llccccc", size = "footnotesize")
+cal <- inc$calibracion
+rgb_bajo <- all(sapply(cal$rgb, function(d) all(d$observada <= d$nominal)))
+ex_ising <- sapply(NIV_ISING, function(n) { d <- cal$ising[[n]]; d <- d[d$grupo == "todos", ]; sum(d$n[d$pi_media < 0.1 | d$pi_media > 0.9]) / sum(d$n) })
+```
+
+Si la posterior estuviera bien calibrada, el $95\%$ de los intervalos de credibilidad cubriría el valor verdadero y, entre los píxeles con $\hat\pi_i\approx p$, la fracción de negros sería $p$. La Figura \ref{fig:calibracion_ic} muestra la calibración y la Figura \ref{fig:calibracion_ic_borde} del Apéndice \ref{ap:diag} la desagrega por borde y no borde.
+
+```{r calibracion_ic, fig.cap = "Curvas de calibración. Izquierda: fiabilidad de $\\hat\\pi_i$ en el modelo de Ising (proporción observada de negros frente a la media de $\\hat\\pi_i$ por bin de ancho $0.1$). Centro y derecha: cobertura observada frente a la nominal de los intervalos normales por píxel en grises y RGB (global).", out.width = "0.8\\linewidth"}
+knitr::include_graphics(f_fig("calibracion_ic.png"))
+```
+
+
+**Ising.** Los puntos de la curva de fiabilidad quedan cerca de la diagonal en el escenario de mayor ruido y oscilan en el de menor ruido, simplemente porque los bins intermedios contienen muy pocos píxeles: entre el `r pct(min(ex_ising), 1)` y el `r pct(max(ex_ising), 1)` de los píxeles tienen $\hat\pi_i<0.1$ o $>0.9$. El error de calibración esperado (ECE, promedio ponderado por el número de píxeles de $|\bar\pi_b - \text{proporción observada}_b|$ sobre los bins de ancho $0.1$) es `r y_lista(fmt(cal$ising_ece, 3))` para $\rho_0 = `r ym(fmt(rho0s, 2))`$. Así, las probabilidades $\hat\pi_i$ son razonablemente fiables donde hay masa suficiente, y los desvíos observados en los bins vacíos reflejan ruido de muestreo y no un defecto del modelo.
+
+**GMRF en grises.** Los intervalos por píxel no están calibrados, y la cobertura no es monótona con el ruido: `r y_lista(fmt(inc$gmrf[, "cobertura"], 3))` para $\sigma_0=`r ym(fmt(sig0s, 2))`$ frente al $0.95$ nominal (Tabla \ref{tab:calib_tab}). Con $\sigma_0=0.05$ hay **infracobertura** porque $\sigma$ está muy subestimada y $\hat x\approx y$: los intervalos son estrechos y, por el sesgo de suavizado, no están centrados en el valor verdadero. Con $\sigma_0=0.20$ hay **sobrecobertura**: en los píxeles no borde la cobertura es de `r fmt(inc$gmrf[3, "cobertura_no_borde_a"], 3)`, es decir, los intervalos son más anchos que el error realizado en las regiones planas, mientras que en los bordes, donde el suavizado sesga la media, baja a `r fmt(inc$gmrf[3, "cobertura_borde_a"], 3)`. Se compensan, por tanto, dos errores de signo contrario. El auditor consideró razonable la aproximación normal de los intervalos: la infracobertura proviene del sesgo y no de la forma de la posterior.
+
+**GMRF RGB.** La cobertura nominal de $95\%$ se queda en `r y_lista(fmt(inc$rgb[, "cobertura"], 3))` para $\sigma_0=`r ym(fmt(sig0s, 2))`$, menor en los bordes definidos desde $\hat x$ (Tabla \ref{tab:calib_tab}), y `r if (rgb_bajo) "la curva de calibración está por debajo de la diagonal en todos los niveles nominales" else "la curva de calibración queda casi siempre por debajo de la diagonal"`. Como $\mathbf{\Sigma}$ está subestimada y el campo suaviza los bordes, los intervalos son demasiado estrechos y están sesgados; esa cobertura no debe presentarse como calibrada.
+
+## Prueba con datos sintéticos {#sec:sint}
+
+Para separar si la subestimación de $\sigma$ y la cobertura baja vienen del código o de la previa (una imagen real no es una realización de un GMRF) se diseñó una prueba con datos sintéticos del GMRF en escala de grises (`41_sintetico_gmrf.R`; auditada). El diseño: $\boldsymbol{x}\sim\mathsf{N}(\mu_0\boldsymbol{1},\mathbf{Q}^{-1})$ con $\tau_0=$ `r sci(D$sintetico$theta0["tau"], 2)`, $\lambda_0=`r fmt(D$sintetico$theta0["lambda"], 2)`$ y $\mu_0=`r fmt(D$sintetico$theta0["mu"], 3)`$, iguales a las medias posteriores del ajuste a $\boldsymbol{y}$ con $\sigma_0 = 0.10$ (no usan la imagen original); semilla de $\boldsymbol{x}$ `r D$sintetico$config$seed_x` y ruido con $\sigma_0\in\{0.05,0.10,0.20\}$ (semillas `r y_lista(D$sintetico$escenarios$seed_ruido)`); el mismo MCMC, con las mismas previas, inicios y número de iteraciones que en la corrida principal; y evaluación frente al $\boldsymbol{x}$ sintético. La simulación por Cholesky se verificó con `r D$sintetico$config$n_verif` réplicas frente a $\operatorname{diag}(\mathbf{Q}^{-1})$.
+
+```{r sint_vars, include = FALSE}
+ss <- D$sintetico; cc <- ss$comparacion
+cs <- cc[cc$fuente == "sintetico", ]; cm <- cc[cc$fuente == "camera", ]
+cub_par <- t(sapply(ss$resultados, function(r) { th <- as.list(ss$theta0); rs <- r$resumen
+     c(tau = rs["tau", "q2.5"] <= th[["tau"]] && th[["tau"]] <= rs["tau", "q97.5"], lambda = rs["lambda", "q2.5"] <= th[["lambda"]] && th[["lambda"]] <= rs["lambda", "q97.5"],
+       mu = rs["mu", "q2.5"] <= th[["mu"]] && th[["mu"]] <= rs["mu", "q97.5"]) }))
+cob_pix_s <- sapply(ss$resultados, function(r) r$cob_pix)
+rh_s <- max(sapply(ss$resultados, function(r) max(r$rhat[, 2])))
+ess_l <- min(sapply(ss$resultados, function(r) r$ess_total["lambda"]))
+tau_post <- ss$resultados$sig10$resumen["tau", ]
+```
+
+```{r sint_tab}
+sb <- data.frame(E_gau, fmt(cs$sigma_hat, 4), fmt(cm$sigma_hat, 4),
+                 paste0(ifelse(cs$cubre_sigma2, "sí", "no"), " / ", ifelse(cm$cubre_sigma2, "sí", "no")),
+                 fmt(cs$cob95, 3), fmt(cm$cob95, 3), fmt(cs$cob95_borde_a, 3), fmt(cm$cob95_borde_a, 3))
+names(sb) <- c("Escenario", "$\\hat\\sigma$ sint.", "$\\hat\\sigma$ camera", "$\\sigma_0^2\\in$ IC (sint. / camera)", "Cobertura sint.", "Cobertura camera", "Borde (a) sint.", "Borde (a) camera")
+tab(sb, "Prueba sintética del GMRF en grises frente a la imagen \\texttt{camera}: desviación del ruido estimada, si el IC de $95\\%$ de $\\sigma^2$ cubre $\\sigma_0^2$, cobertura por píxel de los IC de $95\\%$ (global y en píxeles de borde (a)). Cobertura nominal: $0.95$.", align = "lrrcrrrr", size = "scriptsize")
+```
+
+```{r sintetico, fig.cap = "Prueba con datos sintéticos del GMRF en escala de grises. Arriba: $\\boldsymbol{x}$ sintético y observaciones con $\\sigma_0 = 0.05$, $0.10$ y $0.20$. Abajo: calibración de los IC por píxel (círculos: sintético, con cobertura nominal cercana a la observada; cruces: \\texttt{camera}, a $95\\%$) y restauraciones.", out.width = "0.85\\linewidth"}
+knitr::include_graphics(f_fig("sintetico_gmrf.png"))
+```
+
+**Resultado.** Con datos generados por el propio modelo, la inferencia recupera el ruido: $\hat\sigma$ es `r y_lista(fmt(cs$sigma_hat, 4))` frente a $\sigma_0=`r ym(fmt(sig0s, 2))`$, el intervalo de $95\%$ de $\sigma^2$ cubre $\sigma_0^2$ en los tres niveles y la cobertura por píxel es casi nominal (`r y_lista(fmt(cs$cob95, 3))`, con `r y_lista(fmt(cs$cob95_borde_a, 3))` en los bordes (a)), mientras que en \texttt{camera} el intervalo de $\sigma^2$ no cubre $\sigma_0^2$ en ningún nivel y la cobertura es de `r y_lista(fmt(cm$cob95, 3))` (Tabla \ref{tab:sint_tab}, Figura \ref{fig:sintetico}). El parámetro $\lambda_0$ queda cubierto en `r sum(cub_par[, "lambda"])` de $3$ niveles (con $\hat R$ superior $\le `r fmt(rh_s, 3)`$ y ESS mínimo de `r fmt(ess_l, 0)`), y los píxeles monitoreados se cubren en `r y_lista(cob_pix_s["cubre", ])` de $12$.
+
+**Una excepción: $\tau$ y $\mu$.** Los intervalos de $\tau$ y de $\mu$ no cubren $\tau_0$ ni $\mu_0$ (cubren `r sum(cub_par[, "tau"])` y `r sum(cub_par[, "mu"])` de $3$ niveles; con $\sigma_0 = 0.10$, la media posterior de $\tau$ es `r fmt(tau_post["media"], 3)` [`r fmt(tau_post["q2.5"], 3)`, `r fmt(tau_post["q97.5"], 3)`] frente a $\tau_0=$ `r sci(ss$theta0["tau"], 2)`). Es **un solo evento**, no tres: los tres niveles comparten el mismo $\boldsymbol{x}$ y los modos bajos están fijados por $\boldsymbol{y}$. El auditor lo atribuye a la identificabilidad débil de $\tau$: con $\mu$ desconocido y previa vaga, el modo constante casi no informa sobre $\tau$, y lo determinan unos pocos modos no constantes de frecuencia baja, que en esta realización tienen poca energía. No es culpa de la previa de $\tau$ (con previa plana el resultado es igual), y un cálculo espectral analítico, que coincide con el MCMC, muestra que la cobertura frecuentista del intervalo de $\tau$ es mala en este régimen (lo excluye en cerca del $30\%$ de $200$ réplicas analíticas). La no cobertura de $\mu$ es consecuencia de un $\tau$ grande, porque $\operatorname{sd}(\mu\mid\boldsymbol{x},\tau)\approx1/\sqrt{P\tau}$. No afecta a $\sigma^2$, a $\lambda$, a $\hat x$ ni a la cobertura por píxel.
+
+## Interpretación
+
+Los resultados reales muestran tres hechos: los parámetros de ruido se subestiman en las tres imágenes, las desviaciones estándar posteriores de los modelos gaussianos no reflejan la estructura de bordes y los intervalos por píxel no están calibrados (infracobertura en RGB y en grises con ruido débil, sobrecobertura en grises con ruido alto). La prueba sintética y la posterior marginal permiten acotar la causa. **Está validado el código y la verosimilitud:** con datos del propio GMRF se recuperan $\sigma_0$, $\lambda_0$ y la cobertura nominal por píxel, y la posterior marginal con $\boldsymbol{X}$ integrado coincide con el MCMC. **La falta de calibración en \texttt{camera} apunta, por tanto, a la previa GMRF**, por exclusión y por evidencia espectral directa: según el auditor, la energía de \texttt{camera} en los modos bajos (frecuencias $a,b\le3$, sin el modo constante) es de $959$ frente a unos $202$ esperados bajo $\boldsymbol\theta_0$, incluso con $\tau\to0$, es decir, una imagen real tiene más estructura de baja frecuencia que la que una sola escala de suavidad le asigna. Que el desajuste se concentre en los bordes es plausible, pero no está demostrado. Las salvedades son que solo se probó un $\boldsymbol\theta_0$ y una realización de $\boldsymbol{x}$, y que la explicación completa de la previa es una hipótesis razonada y no un resultado probado.
+
+# Discusión {#sec:disc}
+
+## Pregunta central: cuánto mejora la restauración
+
+```{r disc_tab}
+dt <- data.frame(
+     c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""),
+     c(E_isi, E_gau, E_gau),
+     c(pct(gan_isi$y, 2), fmt(gm$mse_y, 4), fmt(rg_gl$mse_y, 4)),
+     c(pct(gan_isi$h, 2), fmt(gm$mse_restaurada, 4), fmt(rg_gl$mse_restaurada, 4)),
+     c(pct(gan_isi$red, 1), pct(1 - gm$mse_restaurada / gm$mse_y, 1), pct(1 - rg_gl$mse_restaurada / rg_gl$mse_y, 1)),
+     c(rep("--", 3), fmt(g_gm, 2), fmt(g_rg, 2)))
+names(dt) <- c("Modelo", "Escenario", "Error de $\\boldsymbol{y}$", "Error de $\\hat x$", "Reducción relativa", "Ganancia SNR (dB)")
+tab(dt, "Ganancia de la restauración frente a la imagen contaminada. Error: tasa de píxeles mal clasificados (Ising) o MSE (GMRF; global en RGB).", align = "llrrrr", size = "footnotesize")
+```
+
+La Tabla \ref{tab:disc_tab} resume la mejora. En los tres modelos **la dependencia espacial reduce el error en todos los escenarios y la mejora crece con el nivel de ruido**. En el modelo de Ising, el error pasa de `r pct(gan_isi$y[1], 1)`, `r pct(gan_isi$y[2], 1)` y `r pct(gan_isi$y[3], 1)` a `r pct(gan_isi$h[1], 1)`, `r pct(gan_isi$h[2], 1)` y `r pct(gan_isi$h[3], 1)`, es decir, se reduce entre `r pct(min(gan_isi$red), 0)` y `r pct(max(gan_isi$red), 0)`. En grises, el MSE se reduce `r pct(1 - gm$mse_restaurada[1] / gm$mse_y[1], 0)`, `r pct(1 - gm$mse_restaurada[2] / gm$mse_y[2], 0)` y `r pct(1 - gm$mse_restaurada[3] / gm$mse_y[3], 0)` (ganancias de `r y_lista(fmt(g_gm, 2))` dB), y en RGB `r pct(1 - rg_gl$mse_restaurada[1] / rg_gl$mse_y[1], 0)`, `r pct(1 - rg_gl$mse_restaurada[2] / rg_gl$mse_y[2], 0)` y `r pct(1 - rg_gl$mse_restaurada[3] / rg_gl$mse_y[3], 0)` (`r y_lista(fmt(g_rg, 2))` dB). La razón es que, con poco ruido, la observación ya es informativa y la dependencia espacial aporta poco; con mucho ruido, la información de los vecinos es lo que permite recuperar la estructura. La ganancia en dB crece menos en RGB (`r fmt(g_rg[3], 2)` dB con $\sigma_0=0.20$) que en grises (`r fmt(g_gm[3], 2)` dB), mientras que con ruido débil ocurre lo contrario; una explicación posible, que no se verificó, es que la información entre canales ayuda sobre todo cuando el ruido es débil, mientras que con ruido alto la imagen RGB, que tiene más bordes y texturas que la de grises (Sección \ref{sec:datos}), pierde más detalle al suavizar. Las comparaciones de dB entre modelos deben leerse con cuidado porque las imágenes y el ruido son distintos.
+
+**Qué aporta la posterior cuando crece el ruido.** Además de la restauración $\hat x$, la posterior entrega (i) el nivel de ruido: $\hat\rho$ y $\hat\sigma$ crecen con el ruido de simulación en los tres modelos (aunque subestimados); (ii) la incertidumbre por píxel, que en el modelo de Ising localiza los bordes (razón de `r y_lista(fmt(inc$ising[, "b.razon"], 1))`) y en los modelos gaussianos solo cuantifica el nivel global, que crece con el ruido; y (iii) la incertidumbre de los parámetros de suavizado, con la limitación de que los intervalos son condicionales al modelo y no están calibrados cuando el modelo no describe bien la imagen (Sección \ref{sec:calib}). Con más ruido la posterior es más ancha y los intervalos por píxel crecen (`r fmt(inc$gmrf[1, "u_media"] , 3)`, `r fmt(inc$gmrf[2, "u_media"], 3)` y `r fmt(inc$gmrf[3, "u_media"], 3)` en grises), lo que informa correctamente de que hay menos certeza, aunque su magnitud no sea fiable en términos de cobertura con la imagen real; con datos generados por el propio modelo, en cambio, la cobertura es casi nominal (Sección \ref{sec:sint}).
+
+## Bordes, detalles, regiones homogéneas y colores
+
+Los tres modelos comparten un patrón: **las regiones homogéneas se restauran muy bien y los bordes y detalles finos son lo que más sufre**, y la dificultad crece con el ruido (Tabla \ref{tab:err_zona}). En el modelo de Ising, la tasa de error en los bordes es `r y_lista(fmt(err_zona$h_b[1:3] / err_zona$h_i[1:3], 0))` veces la de las zonas homogéneas, y con $\rho_0 = 0.20$ el contorno se suaviza y los detalles delgados se engruesan. En grises, el estimador es el que más suaviza: con $\sigma_0=0.20$ los bordes se desdibujan, porque una única escala $\lambda$ describe a la vez las regiones planas y los bordes, y el compromiso favorece lo plano. En RGB, con ruido débil la restauración conserva colores y contornos, pero con $\sigma_0 = 0.20$ queda un moteado residual de color y se pierde la textura. Una explicación cualitativa, no verificada aquí, es que el GMRF penaliza diferencias cuadráticas entre vecinos y no distingue entre ruido y salto verdadero, mientras que en el Ising, con un campo discreto de dos estados, una discontinuidad cuesta una cantidad acotada.
+
+## Píxeles con mayor incertidumbre posterior
+
+En el modelo de Ising la incertidumbre se concentra en los **contornos de la silueta** y en los **píxeles ruidosos aislados**; con $\rho_0 = 0.20$ el $5\%$ más incierto cae en el borde de la imagen verdadera en `r pct(inc$ising[3, "b.top_en_borde"], 0)` de los casos, aunque los bordes son solo `r pct(inc$ising[3, "b.prop_borde"], 0)` de los píxeles (Figura \ref{fig:incertidumbre_ising}). En los modelos gaussianos, la desviación estándar posterior es prácticamente uniforme: no se identifican píxeles específicos de mayor incertidumbre, salvo el **marco de la imagen** (menos vecinos) cuando el ruido es alto. El error real, en cambio, sí se concentra en los bordes y en los detalles finos, que el modelo no marca como más inciertos.
+
+## Comparación de los tres modelos
+
+El Ising es el que mejor aprovecha la estructura (dos regiones homogéneas con contorno), con la mayor reducción relativa del error y una incertidumbre informativa espacialmente. Su principal limitación es la dificultad de $Z(\beta)$ y el costo del intercambio aproximado, con un sesgo residual de $\beta$ que depende de $K$. Los GMRF son más sencillos de muestrear (condicionales conocidas para la imagen y casi todos los parámetros) y se adaptan a imágenes continuas, pero su previa penaliza diferencias cuadráticas, suaviza los bordes y no refleja su estructura en la incertidumbre. El GMRF multivariado añade la dependencia entre canales, que mejora la restauración con ruido débil, a cambio de $\mathbf{\Sigma}$ y $\mathbf{\Omega}$ con interpretación menos directa (correlaciones mayormente negativas en $\hat{\mathbf{\Sigma}}$) y de una mezcla más lenta por la cresta entre $\lambda$ y $\mathbf{\Omega}$. En los tres, los parámetros de ruido se subestiman. En los GMRF en grises, la prueba sintética (Sección \ref{sec:sint}) valida el código y la verosimilitud y apunta a la previa como causa de la falta de calibración, aunque solo se probó un $\boldsymbol\theta_0$ y una realización; en el Ising la explicación (confusión entre $\beta$ y $\rho$) es analítica, pero no se contrastó con datos simulados del propio modelo.
+
+## Ventajas y limitaciones de los algoritmos MCMC
+
+```{r tiempos_calc, include = FALSE}
+tm <- function(r, n_it) { t <- if (!is.null(r$cadenas)) sapply(r$cadenas, function(c) c$tiempo) else r$tiempo
+     c(min(t), max(t), mean(t) / n_it) }
+tt_isi <- sapply(ISI, function(r) tm(r, r$config$n_iter))
+tt_gm  <- sapply(GM, function(r) tm(r, r$config$n_iter))
+tt_rg  <- sapply(RG, function(r) tm(r, r$config$n_iter))
+tti <- data.frame(c("Ising", "", "", "GMRF grises", "", "", "GMRF RGB", "", ""), c(E_isi, E_gau, E_gau),
+                  c(nf(sapply(ISI, function(r) r$config$n_iter)), nf(sapply(GM, function(r) r$config$n_iter)), nf(sapply(RG, function(r) r$config$n_iter))),
+                  fmt(c(tt_isi[1, ], tt_gm[1, ], tt_rg[1, ]) / 3600, 2), fmt(c(tt_isi[2, ], tt_gm[2, ], tt_rg[2, ]) / 3600, 2),
+                  fmt(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ]), 1))
+```
+
+*Convergencia.* Los MCMC usados convergen en el sentido de que el $\hat R$ es cercano a $1$ en todos los parámetros de interés, pero la eficiencia es desigual. En el Ising, $\beta$ tiene un ESS por cadena de unos pocos cientos sobre $10\,000$ iteraciones útiles; en grises, $\sigma^2$ y $\lambda$ forman una cresta que el Gibbs recorre despacio y el criterio se incumple por poco en un parámetro; en RGB, la cresta de $\lambda\mathbf{\Omega}$ exigió un movimiento de escala y entre `r nf(min(sapply(RG, function(r) r$config$n_iter)))` y `r nf(max(sapply(RG, function(r) r$config$n_iter)))` iteraciones: con $100\,000$ el escenario de mayor ruido no cumplía el criterio en $\mathbf{\Sigma}$ y hubo que prolongarlo a `r nf(n_it_r20)`, con lo que el criterio se cumple en `r sum(crit_r)` de `r 3 * n_crit` casos; aun así, el estadístico de Geweke con las ventanas por defecto señala $\mathbf{\Sigma}$ en ese escenario y el ESS de $\mathbf{\Sigma}$ depende del estimador (Sección \ref{sec:rgb_conv}). Es una limitación general del Gibbs por componentes con parámetros fuertemente correlacionados. Los diagnósticos con tres cadenas y puntos de partida dispersos son útiles para detectarlo, pero los criterios fijados *a priori* (ESS y $\hat R$) conviene complementarlos con trazas y con una verificación independiente, como la posterior marginal.
+
+*Costo computacional.* El costo por iteración (Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag}) varía entre los modelos, entre `r fmt(min(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` y `r fmt(max(1000 * c(tt_isi[3, ], tt_gm[3, ], tt_rg[3, ])), 0)` ms: el Ising paga $K$ barridos de Gibbs por actualización de $\beta$; los GMRF pagan una factorización de Cholesky dispersa por cada propuesta (dos por iteración en RGB, la de $\lambda$ y la del movimiento de escala), además de las operaciones con matrices $3\times3$ por píxel en RGB. Como las cadenas se corrieron en paralelo y compartieron la CPU con otras tareas, estas diferencias no deben interpretarse como costos relativos de los algoritmos. Lo que sí es claro es el costo total: las iteraciones que exige la mezcla lenta del RGB llevan cada cadena a más de `r fmt(floor(min(tt_rg[1, ]) / 3600), 0)` horas.
+
+*Escalabilidad.* Con mayor resolución, el número de píxeles $P$ crece cuadráticamente con el lado de la imagen. Cada barrido de Gibbs cuesta $O(P)$ y se puede paralelizar por tablero, por lo que escala bien. La factorización de Cholesky dispersa de una Laplaciana bidimensional cuesta del orden de $O(P^{3/2})$ operaciones con reordenamientos adecuados y requiere memoria de orden $O(P\log P)$ [@rue2005]; es el cuello de botella de los GMRF. En el Ising, el costo por iteración es proporcional a $K\cdot P$ y el $K$ necesario probablemente aumenta con el tamaño de la red porque la mezcla cerca del punto crítico se hace más lenta. Estas relaciones son resultados teóricos generales; no se midieron en imágenes de mayor tamaño. En la práctica, para resoluciones mayores haría falta una paralelización más agresiva, factorizaciones aproximadas o métodos que eviten el determinante (por ejemplo, aproximaciones de Laplace anidadas), a costa de nuevos errores de aproximación.
+
+# Reproducibilidad {#sec:repro}
+
+El código, las semillas y los resultados están en el repositorio del proyecto. Los scripts están numerados en orden de ejecución (la decena indica la etapa):
+
+* `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización; `02_exploracion.R`: exploración de las tres imágenes originales;
+* `03_ising.R`, `04_gmrf_grises.R` y `05_gmrf_rgb.R`: los tres MCMC (barridos de Gibbs vectorizados por color del tablero, en `R` puro) y las métricas. Solo definen funciones;
+* `20_piloto_ising_K.R`, `21_piloto_gmrf.R` y `22_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
+* `30_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
+* `40_incertidumbre.R` y `41_sintetico_gmrf.R`: análisis de incertidumbre, calibración y prueba sintética;
+* `42_verificar_marginal_gmrf.R` y `43_verificar_marginal_rgb.R`: validaciones con la verosimilitud marginal;
+* `informe/informe.Rmd` y `informe/tablas.R`: este documento, que lee `output/*.rds` al renderizarse.
+
+Se renderiza con `rmarkdown::render("informe/informe.Rmd")` desde la raíz del proyecto.
+
+Las semillas (Sección \ref{sec:datos}, Tabla \ref{tab:semillas}) están declaradas en `30_ejecutar.R`; cambiarlas equivaldría a otra realización del ruido. Cada función MCMC llama a `set.seed(seed)` al comienzo. El número de iteraciones es el de la Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag} y no es el mismo en todos los escenarios RGB: `r nf(RG$sig05$config$n_iter)` en $\sigma_0=0.05$ y $0.10$ y `r nf(RG$sig20$config$n_iter)` en $\sigma_0=0.20$ (las primeras `r nf(D$rgb20_100k$config$n_iter)` coinciden con el respaldo \texttt{rgb\_sig20\_n100k.rds}). Las cadenas del RGB tienen puntos de control cada $10\,000$ iteraciones con restauración del generador de números aleatorios, por lo que una corrida interrumpida reanuda y produce el mismo resultado. La información de la sesión de `R` con la que se corrieron los MCMC (`output/sessionInfo.txt`) es:
+
+```{r sesion, results = "asis"}
+cat("\\begin{scriptsize}\\begin{verbatim}\n", paste(readLines(f_out("sessionInfo.txt"), warn = FALSE), collapse = "\n"), "\n\\end{verbatim}\\end{scriptsize}\n\n", sep = "")
+```
+
+El tiempo de cómputo por escenario se resume en la Tabla \ref{tab:tiempos} del Apéndice \ref{ap:diag} (Sección \ref{sec:disc}). **Uso de inteligencia artificial.** Se utilizaron herramientas de inteligencia artificial como apoyo para la implementación, la auditoría de código y la redacción de este documento. Los autores revisaron, comprendieron y verificaron el contenido y son responsables de los resultados y de cualquier error que contenga.
+
+\printbibliography[title=Referencias]
+\let\printbibliography\relax
+
+\appendix
+
+# Derivaciones de las posteriores y de las condicionales completas {#ap:derivaciones}
+
+```{r apendice_a, results = "asis"}
+# Cuerpo de teoria.tex (entre \begin{document} y \end{document}, sin \maketitle) en un archivo
+# temporal. Se quita el enunciado de cada sección (hasta su primer \subsection) y se
+# desciende un nivel de encabezados para anidarlos bajo el Apéndice A. teoria.tex no se modifica.
+lin <- readLines(file.path(RAIZ, "teoria.tex"), encoding = "UTF-8")
+ini <- grep("\\\\begin\\{document\\}", lin) + 1
+fin <- grep("\\\\end\\{document\\}", lin) - 1
+cu  <- lin[ini:fin]
+cu  <- cu[!grepl("^\\s*\\\\maketitle", cu)]
+out <- character(); saltar <- FALSE
+for (l in cu) {
+     if (grepl("^\\\\section\\{", l)) { out <- c(out, sub("^\\\\section\\{", "\\\\subsection{", l)); saltar <- TRUE; next }
+     if (grepl("^\\\\subsection\\{", l)) saltar <- FALSE
+     if (saltar) next
+     l <- sub("^\\\\subsubsection\\*\\{", "\\\\paragraph*{@@", l)
+     l <- sub("^\\\\paragraph\\{", "\\\\subparagraph{", l)
+     l <- sub("^\\\\paragraph\\*\\{@@", "\\\\paragraph*{", l)
+     l <- sub("^\\\\subsection\\{", "\\\\subsubsection{", l)
+     out <- c(out, l)
+}
+# las secciones originales (ya convertidas a \subsection) se mantienen; las \subsection a \subsubsection
+f_a <- file.path(tempdir(), "apendice_a.tex"); writeLines(out, f_a, useBytes = TRUE)
+cat(sprintf("\nLas derivaciones siguientes establecen las posteriores conjuntas y las condicionales completas de los tres modelos; el texto de las secciones anteriores las cita por apartado.\n\n\\input{%s}\n\n", f_a))
+```
+
+# Diagnósticos de convergencia y material complementario {#ap:diag}
+
+## Tablas completas de diagnósticos
+
+```{r diag_isi}
+dg_isi <- function(par, nom) {
+     ess <- sapply(NIV_ISING, function(n) ISI[[n]]$diagnosticos$ess_total[par])
+     rh  <- sapply(NIV_ISING, function(n) ISI[[n]]$diagnosticos$rhat[par, 2])
+     gz  <- sapply(NIV_ISING, function(n) max(abs(ISI[[n]]$diagnosticos$geweke[, par])))
+     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3), fmt(gz, 2)))), stringsAsFactors = FALSE)
+}
+di <- rbind(dg_isi("beta", "$\\beta$"), dg_isi("rho", "$\\rho$"), dg_isi("S", "$S$"))
+names(di) <- c("", paste0("ESS ", fmt(rho0s, 2)), paste0("$\\hat R$ ", fmt(rho0s, 2)), paste0("$\\max|z|$ ", fmt(rho0s, 2)))
+tab(di, "Modelo de Ising: ESS combinado, cota superior de $\\hat R$ y máximo valor absoluto del estadístico de Geweke entre cadenas, por escenario ($\\rho_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lccccccccc", size = "scriptsize")
+```
+
+```{r eemc_fun}
+# Error estándar de Monte Carlo combinado (tres cadenas): EEMC = DE posterior / sqrt(ESS
+# combinado), igual que metricas_mcmc() por cadena; CVMC = EEMC / |media posterior|.
+tabla_eemc <- function(RES, niveles, pars, nombres) {
+     f <- function(p, n, que) {
+          d <- RES[[n]]$diagnosticos
+          ee <- d$resumen[p, "de"] / sqrt(d$ess_total[[p]])
+          if (que == "eemc") sci(ee, 2) else pct(ee / abs(d$resumen[p, "media"]), 2)
+     }
+     data.frame(nombres,
+                t(sapply(pars, function(p) sapply(niveles, function(n) f(p, n, "eemc")))),
+                t(sapply(pars, function(p) sapply(niveles, function(n) f(p, n, "cvmc")))),
+                row.names = NULL, stringsAsFactors = FALSE)
+}
+cvmc_max <- function(RES, niveles, pars) max(sapply(niveles, function(n) { d <- RES[[n]]$diagnosticos
+     (d$resumen[pars, "de"] / sqrt(d$ess_total[pars])) / abs(d$resumen[pars, "media"]) }))
+```
+
+```{r eemc_isi}
+ei <- tabla_eemc(ISI, NIV_ISING, c("beta", "rho", "S"), c("$\\beta$", "$\\rho$", "$S$"))
+names(ei) <- c("", paste0("EEMC ", fmt(rho0s, 2)), paste0("CVMC ", fmt(rho0s, 2)))
+tab(ei, "Modelo de Ising: error estándar de Monte Carlo (EEMC = DE posterior$/\\sqrt{\\text{ESS}}$, tres cadenas combinadas) y coeficiente de variación de Monte Carlo (CVMC = EEMC$/|$media$|$), por escenario.", align = "lcccccc", size = "scriptsize")
+```
+
+```{r diag_gmrf}
+dg_g <- function(par, nom) {
+     ess <- sapply(NIV_GAUSS, function(n) GM[[n]]$diagnosticos$ess_total[par])
+     rh  <- sapply(NIV_GAUSS, function(n) GM[[n]]$diagnosticos$rhat[par, 2])
+     gz  <- sapply(NIV_GAUSS, function(n) max(abs(GM[[n]]$diagnosticos$geweke[, par])))
+     data.frame(rbind(unname(c(nom, fmt(ess, 0), fmt(rh, 3), fmt(gz, 2)))), stringsAsFactors = FALSE)
+}
+dgg <- rbind(dg_g("sigma2", "$\\sigma^2$"), dg_g("mu", "$\\mu$"), dg_g("tau", "$\\tau$"), dg_g("lambda", "$\\lambda$"))
+names(dgg) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)), paste0("$\\max|z|$ ", fmt(sig0s, 2)))
+tab(dgg, "GMRF en escala de grises: ESS combinado, cota superior de $\\hat R$ y máximo $|z|$ de Geweke, por escenario ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas).", align = "lccccccccc", size = "scriptsize")
+```
+
+```{r eemc_gmrf}
+eg <- tabla_eemc(GM, NIV_GAUSS, c("sigma2", "mu", "tau", "lambda"), c("$\\sigma^2$", "$\\mu$", "$\\tau$", "$\\lambda$"))
+names(eg) <- c("", paste0("EEMC ", fmt(sig0s, 2)), paste0("CVMC ", fmt(sig0s, 2)))
+tab(eg, "GMRF en escala de grises: EEMC y CVMC (tres cadenas combinadas), por escenario.", align = "lcccccc", size = "scriptsize")
+```
+
+```{r diag_rgb}
+pr <- rownames(RG$sig10$diagnosticos$resumen)
+nom_r <- function(p) {
+     o <- p
+     o <- sub("^lw([0-9])([0-9])$", "$(\\\\lambda\\\\Omega)_{\\1\\2}$", o)
+     o <- sub("^w([0-9])([0-9])$", "$\\\\Omega_{\\1\\2}$", o)
+     o <- sub("^s([0-9])([0-9])$", "$\\\\Sigma_{\\1\\2}$", o)
+     o <- sub("^mu_([RGB])$", "$\\\\mu_\\1$", o)
+     sub("^lambda$", "$\\\\lambda$", o) }
+dgr <- data.frame(nom_r(pr),
+     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) RG[[n]]$diagnosticos$ess_total[p]), 0))),
+     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) RG[[n]]$diagnosticos$rhat[p, 2]), 3))),
+     t(sapply(pr, function(p) fmt(sapply(NIV_GAUSS, function(n) max(abs(RG[[n]]$diagnosticos$geweke[, p]))), 2))))
+names(dgr) <- c("", paste0("ESS ", fmt(sig0s, 2)), paste0("$\\hat R$ ", fmt(sig0s, 2)), paste0("$\\max|z|$ ", fmt(sig0s, 2)))
+tab(dgr, "GMRF RGB: ESS combinado, cota superior de $\\hat R$ y máximo $|z|$ de Geweke de todos los parámetros ($\\sigma_0=0.05$, $0.10$, $0.20$ en cada bloque de tres columnas). $\\lambda$ y $\\mathbf{\\Omega}$ por separado no están identificados y no entran en el criterio.", align = "lccccccccc", size = "scriptsize")
+```
+
+```{r eemc_rgb}
+er <- tabla_eemc(RG, NIV_GAUSS, pr, nom_r(pr))
+names(er) <- c("", paste0("EEMC ", fmt(sig0s, 2)), paste0("CVMC ", fmt(sig0s, 2)))
+tab(er, "GMRF RGB: EEMC y CVMC (tres cadenas combinadas) de todos los parámetros, por escenario. En los elementos fuera de la diagonal con media cercana a cero el CVMC no es informativo; ahí debe leerse el EEMC.", align = "lcccccc", size = "scriptsize")
+```
+
+```{r hist_gris}
+hg <- data.frame(E_gau,
+     nf(sapply(D$gmrf_10k, function(r) r$config$n_iter)), fmt(sapply(D$gmrf_10k, function(r) r$diag$ess_total["sigma2"]), 0), fmt(sapply(D$gmrf_10k, function(r) r$diag$rhat["sigma2", 2]), 3),
+     fmt(D$gmrf_met_10k$mse_restaurada, 6), fmt(D$gmrf_met_10k$snr_restaurada, 2),
+     nf(sapply(GM, function(r) r$config$n_iter)), fmt(sapply(GM, function(r) r$diagnosticos$ess_total["sigma2"]), 0), fmt(sapply(GM, function(r) r$diagnosticos$rhat["sigma2", 2]), 3),
+     fmt(gm$mse_restaurada, 6), fmt(gm$snr_restaurada, 2))
+names(hg) <- c("Escenario", "$T$", "ESS $\\sigma^2$", "$\\hat R$", "MSE", "SNR", "$T$", "ESS $\\sigma^2$", "$\\hat R$", "MSE", "SNR")
+tab(hg, "GMRF en escala de grises: corrida previa (primeras cinco columnas) y corrida final (últimas cinco). Las estimaciones puntuales y las métricas casi no cambian al aumentar las iteraciones.", align = "lcrrrrcrrrr", size = "scriptsize")
+```
+
+```{r hist_rgb}
+hr <- data.frame(E_gau, nf(sapply(D$rgb_35k, function(r) r$config$n_iter)),
+     sapply(D$rgb_35k, function(r) sprintf("%d de %d", sum(r$criterio$cumple), n_crit)),
+     fmt(D$rgb_met_35k$mse_restaurada[D$rgb_met_35k$ambito == "global"], 6),
+     nf(sapply(RG, function(r) r$config$n_iter)),
+     sapply(RG, function(r) sprintf("%d de %d", sum(r$criterio$cumple), n_crit)),
+     fmt(rg_gl$mse_restaurada, 6))
+names(hr) <- c("Escenario", "$T$", "Criterio", "MSE global", "$T$", "Criterio", "MSE global")
+tab(hr, "GMRF RGB: corrida previa y corrida final: número de iteraciones $T$, elementos que cumplen el criterio y MSE global.", align = "lcccccc", size = "footnotesize")
+```
+
+```{r inc_g}
+tab(tgg, "Incertidumbre posterior frente a bordes y error en el GMRF en escala de grises (desviación estándar posterior; (a): bordes de $\\hat x$; (b): bordes de la imagen original).", align = "lccc", size = "scriptsize")
+```
+
+```{r inc_r}
+tab(trg, "Incertidumbre posterior frente a bordes y error en el GMRF RGB (desviación estándar posterior promediada sobre los canales).", align = "lccc", size = "scriptsize")
+```
+
+Para los GMRF los diagnósticos se calcularon con `coda`: `effectiveSize` (ESS), `gelman.diag` (cota superior del $\hat R$ con las tres cadenas) y `geweke.diag` por cadena [@plummer2006]. Con $|z|>1.96$ se esperan falsos positivos en una fracción de $5\%$ de las pruebas (ver el texto de cada modelo).
+
+El error estándar de Monte Carlo (EEMC) mide la precisión con la que la media de las cadenas estima la media posterior: es la desviación estándar posterior dividida por $\sqrt{\text{ESS}}$, con las tres cadenas combinadas. El coeficiente de variación de Monte Carlo (CVMC) lo expresa en relación con la media. En los parámetros de interés de los tres modelos ($\beta$, $\rho$; $\sigma^2$, $\tau$, $\lambda$; diagonales de $\mathbf{\Sigma}$ y de $\lambda\mathbf{\Omega}$) el CVMC es como máximo `r cv_max <- max(cvmc_max(ISI, NIV_ISING, c("beta", "rho")), cvmc_max(GM, NIV_GAUSS, c("sigma2", "tau", "lambda")), cvmc_max(RG, NIV_GAUSS, c("s11", "s22", "s33", "lw11", "lw22", "lw33"))); pct(cv_max, 2)``r if (cv_max < 0.01) ", de modo que el error de simulación es despreciable frente a la incertidumbre posterior" else "; ese error de simulación debe tenerse en cuenta al comparar medias posteriores entre escenarios"`.
+
+Las funciones de autocorrelación (Figuras \ref{fig:ising_acf}, \ref{fig:gmrf_acf} y \ref{fig:rgb_acf}) muestran la dependencia entre iteraciones que reduce el ESS: el retardo en el que la autocorrelación cae cerca de cero indica cuántas iteraciones se necesitan para obtener, en la práctica, una muestra casi independiente.
+
+## Tablas y figuras complementarias de los modelos
+
+Se reúnen aquí los valores iniciales, la sensibilidad a $K$, las ilustraciones con parámetros fijos (que no seleccionan nada), los intervalos de los píxeles monitoreados y otras tablas de apoyo que el texto de cada sección cita.
+
+```{r ising_inicios}
+ini <- do.call(rbind, lapply(seq_along(NIV_ISING), function(k) {
+     i <- ISI[[NIV_ISING[k]]]$config$inicios
+     data.frame(esc = E_isi[k], b = paste(fmt(i$beta0, 1), collapse = ", "),
+                r = paste(fmt(i$rho_ini, 2), collapse = ", "),
+                coin = if (any(abs(i$rho_ini - rho0s[k]) < 1e-12)) "sí" else "no")
+}))
+names(ini) <- c("Escenario", "$\\beta^{(0)}$ por cadena", "$\\rho^{(0)}$ por cadena", "Algún $\\rho^{(0)}=\\rho_0$")
+tab(ini, "Valores iniciales de las tres cadenas del modelo de Ising por escenario (cadenas 1, 2 y 3).", align = "lllc")
+```
+
+```{r ising_sensK}
+s <- D$ising_sensK$tabla
+sk <- data.frame(K = s$K, b = fmt(s$media_beta), ic = sprintf("[%s, %s]", fmt(s$beta_q2.5), fmt(s$beta_q97.5)),
+                 r = fmt(s$media_rho, 4), a = fmt(s$acept, 3), e = fmt(s$ess_beta, 0), t = fmt(s$tiempo_s, 0),
+                 c = c(ifelse(D$ising_sensK$cumple, "sí", "no"), "--"))
+names(sk) <- c("$K$", "$\\bar\\beta$", "IC 95 \\%", "$\\bar\\rho$", "Acept.", "ESS $\\beta$", "Tiempo (s)", "Cumple frente al siguiente")
+tab(sk, "Sensibilidad de la posterior a $K$ ($\\rho_0 = 0.10$, una cadena de 4000 iteraciones con 1000 de calentamiento). La última columna indica si el criterio declarado se cumple al comparar con el $K$ siguiente.", align = "rlllllrc", size = "footnotesize")
+```
+
+```{r ising_rho_desc}
+rd <- data.frame(E_isi, fmt(im$c_obs, 4), fmt(im$E_a, 4), fmt(im$E_b, 4), fmt(im$c_menos_a_mas_b, 4), fmt(im$rho_media, 4))
+names(rd) <- c("Escenario", "$c$", "$E[a]$", "$E[b]$", "$c-E[a]+E[b]$", "$\\bar\\rho$")
+tab(rd, "Descomposición de la media posterior de $\\rho$ (evaluación posterior con la imagen verdadera; no se usó para ajustar nada).", align = "lccccc", size = "footnotesize")
+```
+
+```{r ising_beta_fijo, fig.cap = "Efecto de $\\beta$ sobre la restauración ($\\rho_0 = 0.10$, $\\rho$ fijo en su media posterior): $\\beta$ débil, posterior y fuerte. Ilustración, no una selección de $\\beta$."}
+knitr::include_graphics(f_fig("ising_beta_fijo.png"))
+```
+
+```{r gris_inicios}
+i <- GM$sig10$config$inicios
+gi <- data.frame(i$seed, fmt(i$sigma2, 3), fmt(i$tau, 1), fmt(i$lambda, 0), fmt(i$mu, 1),
+                 c("$\\boldsymbol{y}$", "$\\boldsymbol{y}+\\mathsf{N}(0,0.1^2)$", "media condicional suavizada de $\\boldsymbol{y}$"))
+names(gi) <- c("Cadena", "$\\sigma^2$", "$\\tau$", "$\\lambda$", "$\\mu$", "$\\boldsymbol{x}$ inicial")
+tab(gi, "Valores iniciales de las tres cadenas del GMRF en escala de grises (los mismos en los tres escenarios). El suavizado inicial de la cadena 3 solo usa $\\boldsymbol{y}$.", align = c("r", "l", "l", "l", "l", "p{5cm}"), size = "footnotesize")
+```
+
+```{r gris_var_alta}
+va <- data.frame(E_gau, fmt(sig0s^2, 4), fmt(1 / (8 * lam_g), 4), fmt(gm$sigma_hat^2 / sig0s^2, 2))
+names(va) <- c("Escenario", "$\\sigma_0^2$", "$1/(8\\hat\\lambda)$", "$\\hat\\sigma^2/\\sigma_0^2$")
+tab(va, "Varianza del ruido de simulación frente a la varianza previa de la frecuencia más alta ($1/(8\\hat\\lambda)$) y cociente de subestimación.", align = "lccc", size = "footnotesize")
+```
+
+```{r gris_marg}
+mg_t <- do.call(rbind, lapply(seq_along(NIV_GAUSS), function(k) { tb <- D$gmrf_marg$tabla[[NIV_GAUSS[k]]]
+     data.frame(E_gau[k], sci(tb$mcmc_media[1], 3), sci(tb$marg_media[1], 3), fmt(tb$mcmc_media[2], 2), fmt(tb$marg_media[2], 2)) }))
+names(mg_t) <- c("Escenario", "$\\sigma^2$ MCMC", "$\\sigma^2$ marginal", "$\\lambda$ MCMC", "$\\lambda$ marginal")
+tab(mg_t, "Medias posteriores de $\\sigma^2$ y $\\lambda$ por MCMC frente a la posterior marginal (con $\\boldsymbol{x}$ integrado y $\\tau,\\mu$ en la moda).", align = "lcccc", size = "footnotesize")
+```
+
+```{r gmrf_ic_pixeles, fig.cap = "Intervalos de credibilidad de $95\\%$ y media posterior de los $12$ píxeles monitoreados del GMRF en escala de grises; la cruz roja es el valor observado $y_i$."}
+knitr::include_graphics(f_fig("gmrf_ic_pixeles.png"))
+```
+
+```{r gmrf_lambda_fijo, fig.cap = "Media condicional plug-in $\\E(\\boldsymbol{X}\\mid\\boldsymbol{y},\\hat{\\boldsymbol\\theta})$ para $\\sigma_0=0.10$ con $\\lambda$ igual a $\\hat\\lambda/10$, $\\hat\\lambda$ y $10\\hat\\lambda$. Ilustración, no una selección de $\\lambda$."}
+knitr::include_graphics(f_fig("gmrf_lambda_fijo.png"))
+```
+
+```{r rgb_lambda_fijo, fig.cap = "Media condicional plug-in $\\E(\\boldsymbol{X}\\mid\\boldsymbol{y},\\hat{\\boldsymbol\\theta})$ del GMRF RGB para $\\sigma_0=0.10$ con $\\lambda$ igual a $\\hat\\lambda/10$, $\\hat\\lambda$ y $10\\hat\\lambda$ (sobre la cresta, $\\mathbf{\\Omega}=\\hat\\Lambda/\\lambda$). Ilustración, no una selección de $\\lambda$."}
+knitr::include_graphics(f_fig("rgb_lambda_fijo.png"))
+```
+
+```{r rgb_ic_pixeles, fig.cap = "Intervalos de credibilidad de $95\\%$ y media posterior de los $12$ píxeles monitoreados y los tres canales del GMRF RGB."}
+knitr::include_graphics(f_fig("rgb_ic_pixeles.png"))
+```
+
+```{r calibracion_ic_borde, fig.cap = "Curvas de calibración desagregadas por píxeles de borde y no borde (definición (a), a partir de $\\hat x$)."}
+knitr::include_graphics(f_fig("calibracion_ic_borde.png"))
+```
+
+```{r rgb_marg_tab}
+mg_r <- data.frame(E_gau, ifelse(sapply(NIV_GAUSS, function(n) rm_[[n]]$convergencia) == 0, "sí", "no"),
+                   sprintf("%d de 9", dentro_s), sprintf("%d de 9", dentro_l), sprintf("%d de 3", dentro_m), ifelse(dentro_la, "sí", "no"))
+names(mg_r) <- c("Escenario", "Converge", "$\\Sigma$ en el IC", "$\\lambda\\Omega$ en el IC", "$\\boldsymbol\\mu$ en el IC", "$\\hat\\lambda_{\\mathrm{moda}}$ en el IC")
+tab(mg_r, "Moda de la posterior marginal (con $\\boldsymbol{X}$ integrado) frente al intervalo de credibilidad de $95\\%$ del MCMC. Se cuentan las entradas de las matrices completas (9 por matriz).", align = "lccccc", size = "scriptsize")
+```
+
+```{r grafo}
+dg <- data.frame(grado = c(2, 3, 4),
+                 donde = c("esquinas", "bordes (sin esquinas)", "interior"),
+                 esp = c(4, 2 * (128 - 2) + 2 * (128 - 2), (128 - 2)^2))
+dg$obs <- as.integer(tab_d[as.character(dg$grado)])
+dg$ok  <- ifelse(dg$obs == dg$esp, "sí", "no")
+names(dg) <- c("Grado $d_i$", "Ubicación", "Esperado", "Observado", "Coincide")
+tab(dg, "Verificación de los grados de la red de 4 vecinos de $128\\times128$ píxeles.", align = "clrrr")
+```
+
+```{r tiempos}
+names(tti) <- c("Modelo", "Escenario", "Iteraciones", "Mín. (h)", "Máx. (h)", "ms / iteración")
+tab(tti, "Tiempo de cómputo por cadena (horas) y por iteración (milisegundos). Las cadenas de cada modelo se corrieron en paralelo, por lo que los tiempos pueden incluir competencia por la CPU.", align = "llrrrr", size = "footnotesize")
+```
+
+## Trazas y densidades posteriores
+
+```{r ising_trazas_rho05, fig.cap = "Modelo de Ising, $\\rho_0=0.05$: trazas y densidades de $\\beta$, $\\rho$ y $S$ (tres cadenas; línea discontinua en el fin del calentamiento)."}
+knitr::include_graphics(f_fig("ising_trazas_rho05.png"))
+```
+
+```{r ising_trazas_rho10, fig.cap = "Trazas (arriba) y densidades posteriores (abajo) de $\\beta$, $\\rho$ y $S$ en el modelo de Ising con $\\rho_0 = 0.10$; tres cadenas, línea discontinua en el fin del calentamiento."}
+knitr::include_graphics(f_fig("ising_trazas_rho10.png"))
+```
+
+```{r ising_trazas_rho20, fig.cap = "Modelo de Ising, $\\rho_0=0.20$: trazas y densidades de $\\beta$, $\\rho$ y $S$."}
+knitr::include_graphics(f_fig("ising_trazas_rho20.png"))
+```
+
+```{r gmrf_trazas_sig05, fig.cap = "GMRF en escala de grises, $\\sigma_0=0.05$: trazas y densidades de $\\sigma^2$, $\\mu$, $\\tau$ y $\\lambda$."}
+knitr::include_graphics(f_fig("gmrf_trazas_sig05.png"))
+```
+
+```{r gmrf_trazas_sig10, fig.cap = "GMRF en escala de grises, $\\sigma_0=0.10$: trazas y densidades de los parámetros."}
+knitr::include_graphics(f_fig("gmrf_trazas_sig10.png"))
+```
+
+```{r gmrf_trazas_sig20, fig.cap = "GMRF en escala de grises, $\\sigma_0=0.20$: trazas y densidades de los parámetros."}
+knitr::include_graphics(f_fig("gmrf_trazas_sig20.png"))
+```
+
+```{r rgb_trazas_sig05, fig.cap = "GMRF RGB, $\\sigma_0=0.05$: trazas y densidades de los parámetros."}
+knitr::include_graphics(f_fig("rgb_trazas_sig05.png"))
+```
+
+```{r rgb_trazas_sig10, fig.cap = "GMRF RGB, $\\sigma_0=0.10$: trazas y densidades de los parámetros."}
+knitr::include_graphics(f_fig("rgb_trazas_sig10.png"))
+```
+
+```{r rgb_trazas_sig20, fig.cap = "GMRF RGB, $\\sigma_0=0.20$: trazas y densidades de los parámetros."}
+knitr::include_graphics(f_fig("rgb_trazas_sig20.png"))
+```
+
+```{r ising_acf, fig.cap = "Modelo de Ising: función de autocorrelación de $\\beta$, $\\rho$ y $S$ (tres cadenas, después del calentamiento; una fila por escenario). El retardo máximo es tres veces el tiempo de autocorrelación integrado (iteraciones/ESS por cadena)."}
+knitr::include_graphics(f_fig("ising_acf.png"))
+```
+
+```{r gmrf_acf, fig.cap = "GMRF en escala de grises: función de autocorrelación de $\\sigma^2$, $\\mu$, $\\tau$ y $\\lambda$ (tres cadenas, después del calentamiento; una fila por escenario)."}
+knitr::include_graphics(f_fig("gmrf_acf.png"))
+```
+
+```{r rgb_acf, fig.cap = "GMRF RGB: función de autocorrelación de las diagonales de $\\mathbf{\\Sigma}$ y de $\\lambda\\mathbf{\\Omega}$ (tres cadenas, después del calentamiento; una fila por escenario)."}
+knitr::include_graphics(f_fig("rgb_acf.png"))
+```
+
+## Pilotos y verificaciones con la posterior marginal
+
+```{r gmrf_piloto_trazas, fig.cap = "Piloto del GMRF en escala de grises ($\\sigma_0=0.10$, una cadena): trazas usadas para elegir el número de iteraciones y el calentamiento."}
+knitr::include_graphics(f_fig("gmrf_piloto_trazas.png"))
+```
+
+```{r rgb_piloto_trazas, fig.cap = "Piloto del GMRF RGB ($\\sigma_0=0.05$, una cadena): trazas usadas para elegir el número de iteraciones y el calentamiento. Se observa el comportamiento de $\\lambda$ y $\\mathbf{\\Omega}$ a lo largo de la cresta."}
+knitr::include_graphics(f_fig("rgb_piloto_trazas.png"))
+```
+
+```{r gmrf_marginal, fig.cap = "GMRF en escala de grises: posterior marginal de $(\\sigma^2,\\lambda)$ con $\\boldsymbol{x}$ integrado y $\\tau,\\mu$ en la moda frente a la posterior del MCMC."}
+knitr::include_graphics(f_fig("gmrf_marginal.png"))
+```
+
+## Incertidumbre en los modelos gaussianos
+
+```{r incertidumbre_gmrf, fig.cap = "Incertidumbre posterior del GMRF en escala de grises: mapa de la desviación estándar y el $5\\%$ más incierto frente al borde de $\\hat x$ (a) y de la imagen original (b).", out.width = "0.85\\linewidth"}
+knitr::include_graphics(f_fig("incertidumbre_gmrf.png"))
+```
+
+```{r incertidumbre_rgb, fig.cap = "Incertidumbre posterior del GMRF RGB: mapa de la desviación estándar media y el $5\\%$ más incierto frente al borde de $\\hat x$ (a) y de la imagen original (b).", out.width = "0.85\\linewidth"}
+knitr::include_graphics(f_fig("incertidumbre_rgb.png"))
+```
