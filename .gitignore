@@ -7,6 +7,9 @@
 .refs/
 output/*.rds
 output/ckpt/
+.claude/
+CLAUDE.md
+CLAUDE.MD
 
 # Paquete restauraBayes: artefactos de compilación y de R CMD check
 restauraBayes.Rcheck/
