@@ -7,6 +7,8 @@
 .refs/
 output/*.rds
 output/ckpt/
+.claude/
+CLAUDE.md
 
 # Informe: caché de resúmenes y PDF intermedio (el oficial sí se versiona)
 informe/cache_resumenes.rds
