@@ -1,16 +1,13 @@
 # GMRF en escala de grises: Gibbs (tablero de ajedrez) + MH(tau, lambda) ----------
-# Condicionales en teoria.tex, \section{Escala de grises (no se re-derivan aquí):
+# Condicionales en teoria.tex:
 #   X_i | . ~ N(m_i, v_i);  sigma2 | . ~ IG;  mu | . ~ N;
 #   tau, lambda | . ∝ |Q|^(1/2) x núcleo Gamma  (MH en escala log), Q = tau I + lambda L.
 # Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
-# Nada se ejecuta con source. Implementación solo en R (sin Rcpp).
 
 # Barrido de Gibbs por tablero de ajedrez ----------
 # X_i | . ~ N(m_i, v_i),  v_i = (1/sigma2 + tau + lambda d_i)^(-1),
 #                         m_i = v_i (y_i/sigma2 + tau mu + lambda sum_{j in N_i} x_j).
 # Los píxeles de un color no son vecinos: se generan todos a la vez con un rnorm().
-# Los rnorm() salen en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
-# píxeles en orden creciente), así que con la misma semilla el resultado coincide.
 barrido_gmrf <- function(x, vec, y, sigma2, mu, tau, lambda, n_barridos = 1) {
      ps <- 1 / sigma2; tm <- tau * mu
      # v_i y la parte de m_i que no depende de los vecinos: fijas durante el barrido
@@ -51,7 +48,7 @@ definir_pix_monitor <- function(M, N, n_extra = 7, seed = 4242) {
      data.frame(k = k, i = (k - 1) %% M + 1, j = (k - 1) %/% M + 1)
 }
 
-# log|Q| con Cholesky disperso ----------
+# log|Q| con Cholesky disperso
 # Q = lambda (L + (tau/lambda) I) => log|Q| = P log(lambda) + log|L + (tau/lambda) I|.
 # La factorización simbólica de L se hace una vez (preparar_logdet); update() solo
 # refactoriza numéricamente L + mult I. determinant(sqrt = FALSE) da log|A| (Matrix 1.7-6;
@@ -72,12 +69,12 @@ logdet_Q <- function(fac, tau, lambda) {
      if (is.finite(ld)) ld else NA_real_
 }
 
-# Log condicional completa en escala log (incluye el jacobiano log tau / log lambda) ----------
+# Log condicional completa en escala log (incluye el jacobiano log tau / log lambda)
 # tau:    0.5 log|Q| + a_t log tau - tau (b_t + 0.5 sum (x - mu)^2)
 # lambda: 0.5 log|Q| + a_l log lambda - lambda (b_l + 0.5 x'Lx)
 # (el exponente a - 1 de la Gamma más el jacobiano +1 da a).
 
-# MCMC ----------
+# MCMC
 mcmc_gmrf <- function(y, g, n_iter, burn, hiper, ini, paso_ini = c(tau = 0.5, lambda = 0.5),
                       seed, adaptar = TRUE, n_ajuste = 50, pix_monitor, verbose = FALSE) {
      set.seed(seed)
@@ -170,7 +167,7 @@ mcmc_gmrf <- function(y, g, n_iter, burn, hiper, ini, paso_ini = c(tau = 0.5, la
                         n_ajuste = n_ajuste, pix_monitor = pix_monitor))
 }
 
-# Combinación de cadenas (ley de varianza total, pesos iguales) ----------
+# Combinación de cadenas (ley de varianza total, pesos iguales)
 combinar_cadenas_gmrf <- function(cadenas) {
      Mm <- sapply(cadenas, `[[`, "media_x")
      Vv <- sapply(cadenas, `[[`, "var_x")
@@ -178,7 +175,7 @@ combinar_cadenas_gmrf <- function(cadenas) {
      list(x_hat = x_hat, sd_post = sqrt(rowMeans(Vv) + rowMeans((Mm - x_hat)^2)))
 }
 
-# Intervalos de los píxeles monitoreados (cadenas combinadas, post-burn) ----------
+# Intervalos de los píxeles monitoreados (cadenas combinadas, post-burn)
 ic_pixeles_gmrf <- function(cadenas, pix, y) {
      post <- (cadenas[[1]]$config$burn + 1):cadenas[[1]]$config$n_iter
      Xm   <- do.call(rbind, lapply(cadenas, function(f) f$X_MON[post, , drop = FALSE]))
@@ -186,14 +183,14 @@ ic_pixeles_gmrf <- function(cadenas, pix, y) {
            q2.5 = apply(Xm, 2, quantile, 0.025), q97.5 = apply(Xm, 2, quantile, 0.975))
 }
 
-# Media condicional E(X | y, theta) = Q_post^{-1} b (punto 4, solo ilustración) ----------
+# Media condicional E(X | y, theta) = Q_post^{-1} b (punto 4, solo ilustración)
 # Q_post = tau I + lambda L + I / sigma2, b = y / sigma2 + tau mu 1 (sistema disperso).
 media_condicional_gmrf <- function(y, g, sigma2, mu, tau, lambda) {
      Qp <- Matrix::forceSymmetric(lambda * g$L + Matrix::Diagonal(g$P, tau + 1 / sigma2))
      as.vector(Matrix::solve(Qp, y / sigma2 + tau * mu))
 }
 
-# Métricas (única función, junto con contaminar, que recibe x0) ----------
+# Métricas (única función, junto con contaminar, que recibe x0)
 # Sin recortar x_hat ni y.
 metricas_gmrf <- function(x_hat, x0, y) {
      mse <- function(z) mean((z - x0)^2)
@@ -202,7 +199,7 @@ metricas_gmrf <- function(x_hat, x0, y) {
        snr_restaurada = snr(x_hat), snr_y = snr(y))
 }
 
-# Diagnósticos ----------
+# Diagnósticos
 # metricas_mcmc (ESS, EEMC, CVMC) tiene una sola fuente: 03_ising.R. Solo si no está
 # cargada (p. ej., 21_piloto_gmrf.R no carga el Ising) se define aquí la misma función.
 if (!exists("metricas_mcmc", mode = "function")) {

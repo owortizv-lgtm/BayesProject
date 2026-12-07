@@ -8,7 +8,6 @@
 # columnas R, G, B). Nunca se construye la matriz 3P x 3P dentro del MCMC; se usan
 # X' L X (3 x 3) y |Q| = |I_P + lambda L|^3 |Omega|^P.
 # Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
-# Nada se ejecuta con source. Implementación solo en R (sin Rcpp).
 
 # Barrido de Gibbs por tablero de ajedrez ----------
 # X_i | . ~ N_3(mu_i*, Sigma_i*),  Sigma_i* = [Sigma^{-1} + (1 + lambda d_i) Omega]^{-1},
@@ -17,8 +16,7 @@
 # por grado: con U = chol(Sigma_i*^{-1}) (triangular superior, U'U = Sigma_i*^{-1}),
 #   Sigma_i* = U^{-1} U^{-T}   y   X_i = mu_i* + U^{-1} z,  z ~ N_3(0, I).
 # En forma de filas (X es P x 3): X_c = B_c Sigma* + E_c U^{-T}, con una fila por píxel.
-# Los z se generan en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
-# píxel creciente, 3 normales por píxel); el resultado coincide salvo redondeo (~1e-15).
+
 barrido_gmrf_rgb <- function(X, vec, Y, Sigma_inv, Omega, mu, lambda, n_barridos = 1) {
      # Sigma_i* y raíz U^{-T} por grado
      grados <- sort(unique(unlist(lapply(vec$color, `[[`, "d"))))
@@ -101,19 +99,12 @@ logdet_M <- function(fac, lambda) {
 vech3     <- function(S) S[lower.tri(S, diag = TRUE)]
 nom_vech3 <- function(p) paste0(p, c("11", "21", "31", "22", "32", "33"))
 
-# Movimiento de escala lambda-Omega (Liu y Sabatti, 2000: movimiento de grupo) ----------
-# Con X, mu, Sigma fijos: eps ~ N(0, s^2), lambda' = lambda e^eps, Omega' = e^{-eps} Omega.
-# Exacto (deja invariante la posterior). Con A = S_om^{-1} + Z Z' (Z = x_i - mu vigentes):
-#   log_r = 1.5 [log|I + lambda' L| - log|I + lambda L|] + (a_l - 1.5 (P + nu_om)) eps
-#           - b_l lambda (e^eps - 1) - 0.5 (e^{-eps} - 1) tr(A Omega)
-# (incluye el jacobiano e^{-5 eps} y |Omega'| = e^{-3 eps} |Omega|; el término
-# lambda tr(Z L Z' Omega) es invariante y se cancela). Razón verificada término a término.
 log_r_escala <- function(eps, ld, ld_p, lambda, trAO, P, h) {
      1.5 * (ld_p - ld) + (h$a_l - 1.5 * (P + h$nu_om)) * eps -
           h$b_l * lambda * (exp(eps) - 1) - 0.5 * (exp(-eps) - 1) * trAO
 }
 
-# Criterio de convergencia DECLARADO (antes de correr los escenarios) ----------
+# Criterio de convergencia DECLARADO (antes de correr los escenarios)
 # ESS combinado (3 cadenas, post-burn) >= 400 y cota superior del R-hat
 # (coda::gelman.diag) < 1.05 para los 6 elementos de lambda*Omega, los 6 de Sigma y los 3
 # de mu, en los 3 escenarios. lambda y Omega por separado están débilmente identificados
@@ -122,22 +113,9 @@ log_r_escala <- function(eps, ld, ld_p, lambda, trAO, P, h) {
 crit_rgb <- c(paste0("lw", c("11", "21", "31", "22", "32", "33")), nom_vech3("s"),
               "mu_R", "mu_G", "mu_B")
 
-# MCMC ----------
+# MCMC
 # Orden por iteración: X (barrido vectorizado), Sigma (IW), mu (N_3), Omega (W_3), lambda (MH en log lambda),
 # movimiento de escala (lambda, Omega) (MH).
-# lambda: log condicional en escala log (jacobiano incluido: exponente a_l - 1 + 1 = a_l)
-#   1.5 log|I + lambda L| + a_l log(lambda) - lambda (b_l + 0.5 tr(X' L X Omega)),
-# con tr(Z L Z' Omega) = tr(X' L X Omega) porque L 1 = 0 (no depende de mu).
-# Puntos de control (opcionales): si ckpt (ruta .rds) no es NULL, cada cada_ckpt iteraciones
-# se guarda el estado completo (X, Sigma, mu, Omega, lambda, ld, pasos, contadores, sumas
-# post-burn, cadenas hasta t y estado del RNG) con escritura atómica (archivo temporal +
-# file.rename). Con reanudar = TRUE y un checkpoint compatible (misma firma: id, semilla,
-# n_iter, burn, hiperparámetros, inicios, pasos, píxeles monitoreados y resumen de Y) se
-# restauran el estado y .Random.seed y se continúa en t + 1, de modo que la cadena es
-# idéntica a la ininterrumpida. Al terminar: si borrar_ckpt = TRUE se borra el checkpoint;
-# si es FALSE se reemplaza por el resultado completo (completo = TRUE), que se devuelve
-# sin recalcular al relanzar (el llamador lo borra tras guardar sus resultados).
-# parar_en (solo pruebas): guarda el checkpoint en esa iteración y devuelve NULL (corte simulado).
 mcmc_rgb <- function(Y, g, n_iter, burn, hiper, ini,
                      paso_ini = c(lambda = 0.5, escala = 0.5), seed, adaptar = TRUE,
                      n_ajuste = 50, pix_monitor, verbose = FALSE,
@@ -311,7 +289,7 @@ mcmc_rgb <- function(Y, g, n_iter, burn, hiper, ini,
      res
 }
 
-# Combinación de cadenas (ley de varianza total, pesos iguales) ----------
+# Combinación de cadenas (ley de varianza total, pesos iguales)
 combinar_cadenas_rgb <- function(cadenas) {
      Mm <- simplify2array(lapply(cadenas, `[[`, "media_x"))   # P x 3 x n_cadenas
      Vv <- simplify2array(lapply(cadenas, `[[`, "var_x"))
@@ -320,7 +298,7 @@ combinar_cadenas_rgb <- function(cadenas) {
           sd_post = sqrt(apply(Vv, c(1, 2), mean) + apply((Mm - c(X_hat))^2, c(1, 2), mean)))
 }
 
-# Intervalos de los píxeles monitoreados (cadenas combinadas, post-burn) ----------
+# Intervalos de los píxeles monitoreados (cadenas combinadas, post-burn)
 ic_pixeles_rgb <- function(cadenas, pix, Y) {
      post <- (cadenas[[1]]$config$burn + 1):cadenas[[1]]$config$n_iter
      Xm   <- do.call(rbind, lapply(cadenas, function(f) f$X_MON[post, , drop = FALSE]))
@@ -331,7 +309,7 @@ ic_pixeles_rgb <- function(cadenas, pix, Y) {
                 row.names = NULL)
 }
 
-# Media condicional E(X | Y, theta) plug-in (punto 4 y validación) ----------
+# Media condicional E(X | Y, theta) plug-in (punto 4 y validación)
 # Apilamiento por canal: vec(X) (P x 3) => precisión previa Omega %x% M, M = I + lambda L;
 # Q_post = Omega %x% M + Sigma^{-1} %x% I_P,  b = vec(Y Sigma^{-1}) + vec(1 mu' Omega) (M 1 = 1).
 media_condicional_rgb <- function(Y, g, Sigma, Omega, mu, lambda) {
@@ -343,7 +321,7 @@ media_condicional_rgb <- function(Y, g, Sigma, Omega, mu, lambda) {
      matrix(as.vector(Matrix::solve(Qp, b)), P, 3)
 }
 
-# Plug-in theta_hat sobre la cresta lambda-Omega ----------
+# Plug-in theta_hat sobre la cresta lambda-Omega
 # A partir del resumen posterior (diagnosticos_rgb()$resumen): Sigma = E[Sigma], mu = E[mu],
 # Lam = E[lambda Omega] (3 x 3 completa), lambda = E[lambda] y Omega = Lam / lambda, de modo
 # que lambda * Omega = E[lambda Omega]. El producto de medias E[lambda] E[Omega] se sale de
@@ -356,7 +334,7 @@ theta_plugin_rgb <- function(rs, col = "media") {
           mu = unname(rs[c("mu_R", "mu_G", "mu_B"), col]), lambda = lam)
 }
 
-# Métricas (única función, junto con contaminar, que recibe X0) ----------
+# Métricas (única función, junto con contaminar, que recibe X0)
 # Sin recortar X_hat ni Y. Global (los 3 canales juntos) y por canal.
 metricas_rgb <- function(X_hat, X0, Y) {
      mse <- function(z, k) mean((z[, k] - X0[, k])^2)
@@ -367,7 +345,7 @@ metricas_rgb <- function(X_hat, X0, Y) {
             snr_restaurada = snr(X_hat, k), snr_y = snr(Y, k))))
 }
 
-# Diagnósticos ----------
+# Diagnósticos
 # metricas_mcmc (ESS, EEMC, CVMC): fuente única en 03_ising.R; solo si no está cargada se
 # define aquí la misma función.
 if (!exists("metricas_mcmc", mode = "function")) {
@@ -409,7 +387,7 @@ diagnosticos_rgb <- function(cadenas) {
           rhat = rhat, geweke = geweke)
 }
 
-# Correlaciones de Sigma por iteración (para el resumen: rho_RG, rho_RB, rho_GB) ----------
+# Correlaciones de Sigma por iteración (para el resumen: rho_RG, rho_RB, rho_GB)
 cor_sigma <- function(S6) {
      cbind(rho_RG = S6[, "s21"] / sqrt(S6[, "s11"] * S6[, "s22"]),
            rho_RB = S6[, "s31"] / sqrt(S6[, "s11"] * S6[, "s33"]),

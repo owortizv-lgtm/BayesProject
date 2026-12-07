@@ -1,13 +1,12 @@
-# Modelo de Ising: Gibbs (tablero de ajedrez) + exchange aproximado ----------
+# Modelo de Ising: Gibbs (tablero de ajedrez) + exchange aproximado
 # Condicionales en teoria.tex, \section{Imagen binaria:
 #   X_i | . ~ Bernoulli(sigma(eta_i)), eta_i = 2 beta S_i + y_i log((1 - rho) / rho)
 #   rho | . ~ Beta(a_r + #{y != x}, b_r + #{y = x}) truncada en (0, 1/2)
 #   beta | . ∝ beta^(a_b - 1) exp(-b_b beta) exp(beta S(x)) / Z(beta)  (exchange)
 # Solo define funciones; requiere source("01_grafo.R") antes (usa preparar_vecinos).
 # Codificación: +1 = negro, -1 = blanco.
-# Implementación solo en R (sin Rcpp): barridos vectorizados por color del tablero.
 
-# Barrido de Gibbs por tablero de ajedrez ----------
+# Barrido de Gibbs por tablero de ajedrez
 # P(X_i = +1 | .) = 1 / (1 + exp(-(2 beta S_i + 2 h_i))), S_i = suma de los vecinos y
 # h_i = 0.5 y_i log((1 - rho) / rho): es sigma(eta_i) de teoria.tex. Con y = NULL, h = 0:
 # Ising sin datos (imagen auxiliar del exchange).
@@ -15,8 +14,6 @@
 # Truco de velocidad: S_i es un entero entre -4 y 4 (impar en los bordes, donde hay 3
 # vecinos) y y_i = +-1, de modo que la probabilidad se toma de una tabla 9 x 2 calculada
 # una vez por barrido (no hay exp() por píxel).
-# Los runif() salen en el mismo orden que en la antigua versión C++ (color 0 y luego 1,
-# píxeles en orden creciente), así que con la misma semilla el resultado es idéntico.
 barrido_ising <- function(x, vec, beta, rho = NULL, y = NULL, n_barridos = 1) {
      h_pos <- if (is.null(y)) 0 else 0.5 * log((1 - rho) / rho)   # h_i cuando y_i = +1
      s_val <- -4:4
@@ -77,8 +74,7 @@ mcmc_ising <- function(y, g, n_iter, burn, a_b = 2, b_b = 2, a_r = 1, b_r = 1,
           m   <- sum(x != y)
           rho <- rbeta_trunc_media(a1 = a_r + m, b1 = b_r + P - m)
           # 3) beta | x: exchange aproximado. La imagen auxiliar x* arranca desde el x
-          #    actual y recibe K barridos con h = 0 (double Metropolis-Hastings, Liang
-          #    2010): x* no es una muestra exacta de p(x | beta_p), por lo que el
+          #    actual y recibe K barridos con h = 0, x* no es una muestra exacta de p(x | beta_p), por lo que el
           #    exchange es aproximado para todo K finito.
           beta_p <- beta + rnorm(1, mean = 0, sd = delta)
           if (beta_p > 0) {
