@@ -945,12 +945,11 @@ El código, las semillas y los resultados están en el repositorio del proyecto.
 
 * `01_grafo.R`: grafo de 4 vecinos, matrices dispersas y vectorización; `02_exploracion.R`: exploración de las tres imágenes originales;
 * `03_ising.R`, `04_gmrf_grises.R` y `05_gmrf_rgb.R`: los tres MCMC (barridos de Gibbs vectorizados por color del tablero, en `R` puro) y las métricas. Solo definen funciones;
-* `10_verificar_codigo.R`: verificación de los barridos y de los MCMC;
 * `20_piloto_ising_K.R`, `21_piloto_gmrf.R` y `22_piloto_rgb.R`: pilotos de $K$ y de iteraciones, que solo usan $\boldsymbol{y}$;
 * `30_ejecutar.R`: corre los escenarios, genera `output/*.rds` y las figuras (modos `figuras`, `gmrf`, `rgb`, ...);
 * `40_incertidumbre.R` y `41_sintetico_gmrf.R`: análisis de incertidumbre, calibración y prueba sintética;
 * `42_verificar_marginal_gmrf.R` y `43_verificar_marginal_rgb.R`: validaciones con la verosimilitud marginal;
-* `informe/informe.Rmd` y `informe/tablas.R`: este documento, que lee `output/*.rds` al renderizarse. `02_ising_experimento.R` fue una exploración previa y no se usa en los resultados.
+* `informe/informe.Rmd` y `informe/tablas.R`: este documento, que lee `output/*.rds` al renderizarse.
 
 Se renderiza con `rmarkdown::render("informe/informe.Rmd")` desde la raíz del proyecto.
 

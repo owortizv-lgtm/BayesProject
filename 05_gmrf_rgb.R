@@ -107,7 +107,7 @@ nom_vech3 <- function(p) paste0(p, c("11", "21", "31", "22", "32", "33"))
 #   log_r = 1.5 [log|I + lambda' L| - log|I + lambda L|] + (a_l - 1.5 (P + nu_om)) eps
 #           - b_l lambda (e^eps - 1) - 0.5 (e^{-eps} - 1) tr(A Omega)
 # (incluye el jacobiano e^{-5 eps} y |Omega'| = e^{-3 eps} |Omega|; el término
-# lambda tr(Z L Z' Omega) es invariante y se cancela). Verificado por bayesian-theorist.
+# lambda tr(Z L Z' Omega) es invariante y se cancela). Razón verificada término a término.
 log_r_escala <- function(eps, ld, ld_p, lambda, trAO, P, h) {
      1.5 * (ld_p - ld) + (h$a_l - 1.5 * (P + h$nu_om)) * eps -
           h$b_l * lambda * (exp(eps) - 1) - 0.5 * (exp(-eps) - 1) * trAO

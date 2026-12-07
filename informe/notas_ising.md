@@ -80,5 +80,5 @@ Párrafo redactable (bayesian-theorist, actualizar cifras):
 Møller et al. (2006); Murray, Ghahramani y MacKay (2006); Liang (2010); opcional Alquier et al. (2016).
 
 ## 9. Pendiente para los autores
-- Figuras `figuras/ising_original.png`, `ising_contaminada.png`, `ising_restaurada.png` provienen de `02_ising_experimento.R` (semilla 123): no usarlas en el informe; moverlas o marcarlas como exploratorias.
+- Las figuras exploratorias del borrador `02_ising_experimento.R` (semilla 123) y el propio borrador fueron eliminados; el informe usa solo las figuras de `30_ejecutar.R`.
 - Figuras válidas: `figuras/ising_comparacion.png`, `ising_pi.png`, `ising_trazas_rho{05,10,20}.png`, `ising_beta_fijo.png`.

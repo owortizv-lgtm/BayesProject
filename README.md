@@ -61,7 +61,6 @@ Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 |:--|:--|
 | `01`–`02` | Grafo de vecindad y análisis exploratorio de las imágenes. |
 | `03`–`05` | Funciones de cada modelo (Ising, GMRF grises, GMRF RGB). No se ejecutan solas: los demás scripts las cargan con `source()`, igual que `01_grafo.R`. |
-| `1x` | Verificación del código. |
 | `2x` | Pilotos (opcionales): documentan cómo se eligieron K, n_iter y burn. |
 | `30` | Escenarios: MCMC de los tres modelos, métricas y figuras. |
 | `4x` | Análisis posterior: leen los resultados de `30` (en este orden). |
@@ -70,21 +69,20 @@ Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 |:--|:--|:--|:--|
 | 1 | `Rscript 01_grafo.R` | (Opcional) Construye y verifica el grafo de 4 vecinos, la Laplaciana L = D − A, los grados 2, 3 y 4, la vectorización por columnas y la matriz RGB P×3. | segundos |
 | 2 | `Rscript 02_exploracion.R` | Exploración de las tres imágenes: frecuencias binarias e histogramas de grises y de los canales RGB. | segundos |
-| 3 | `Rscript 10_verificar_codigo.R` | (Opcional) Comprueba que los barridos de Gibbs vectorizados (`03`–`05`) reproducen el barrido píxel a píxel, que los tres MCMC corren y que la paralelización funciona; estima tiempos. | ≈ 1 min |
-| 4 | `Rscript 20_piloto_ising_K.R` (y `Rscript 20_piloto_ising_K.R 300 1000`) | (Opcional) Sensibilidad a K; eligió K = 300 con un criterio declarado antes de correr. Sale en `output/ising_sensK*.rds`. | minutos a horas |
-| 5 | `Rscript 21_piloto_gmrf.R` | (Opcional) n_iter y burn del GMRF en grises. | minutos |
-| 6 | `Rscript 22_piloto_rgb.R` | (Opcional) n_iter y burn del GMRF RGB. | minutos |
-| 7 | `Rscript 30_ejecutar.R ising` | Ising: MCMC de los 3 escenarios, métricas, figura con β fijo y figuras. | ≈ 2.5 h |
-| 8 | `Rscript 30_ejecutar.R gmrf` | GMRF en grises: 9 cadenas en paralelo de 30 000 iteraciones, métricas y figuras. | ≈ 1–1.5 h |
-| 9 | `Rscript 30_ejecutar.R rgb` | GMRF RGB: 9 cadenas en paralelo (100 000 iteraciones para σ0 = 0.05 y 0.10, 300 000 para σ0 = 0.20), métricas y figuras. Guarda checkpoints cada 10 000 iteraciones. | ≈ 6 h |
-| 10 | `Rscript 40_incertidumbre.R` | Incertidumbre por píxel, calibración de los IC y ECE del Ising. Requiere los pasos 7 a 9. | < 1 min |
-| 11 | `Rscript 41_sintetico_gmrf.R` | Prueba con datos sintéticos: se simula x desde el GMRF y se comprueba que el código recupera σ0 y que los IC quedan calibrados. Lee `output/incertidumbre.rds` (paso 10). | ≈ 1.3 h |
-| 12 | `Rscript 42_verificar_marginal_gmrf.R` | Verifica el MCMC de grises con la verosimilitud marginal (x integrado). | minutos |
-| 13 | `Rscript 43_verificar_marginal_rgb.R` y luego `Rscript 43_verificar_marginal_rgb.R niveles=sig20 salida=output/rgb_marginal_sig20_n300k.rds` | La misma verificación para el RGB. La segunda llamada corresponde a σ0 = 0.20, que tiene 300 000 iteraciones. | ≈ 8 min por escenario |
-| 14 | `RSTUDIO_PANDOC=<ruta de pandoc> Rscript -e 'rmarkdown::render("informe/informe.Rmd")'` | Genera el informe en PDF. Las tablas y cifras se leen de `output/*.rds`. | minutos |
+| 3 | `Rscript 20_piloto_ising_K.R` (y `Rscript 20_piloto_ising_K.R 300 1000`) | (Opcional) Sensibilidad a K; eligió K = 300 con un criterio declarado antes de correr. Sale en `output/ising_sensK*.rds`. | minutos a horas |
+| 4 | `Rscript 21_piloto_gmrf.R` | (Opcional) n_iter y burn del GMRF en grises. | minutos |
+| 5 | `Rscript 22_piloto_rgb.R` | (Opcional) n_iter y burn del GMRF RGB. | minutos |
+| 6 | `Rscript 30_ejecutar.R ising` | Ising: MCMC de los 3 escenarios, métricas, figura con β fijo y figuras. | ≈ 2.5 h |
+| 7 | `Rscript 30_ejecutar.R gmrf` | GMRF en grises: 9 cadenas en paralelo de 30 000 iteraciones, métricas y figuras. | ≈ 1–1.5 h |
+| 8 | `Rscript 30_ejecutar.R rgb` | GMRF RGB: 9 cadenas en paralelo (100 000 iteraciones para σ0 = 0.05 y 0.10, 300 000 para σ0 = 0.20), métricas y figuras. Guarda checkpoints cada 10 000 iteraciones. | ≈ 6 h |
+| 9 | `Rscript 40_incertidumbre.R` | Incertidumbre por píxel, calibración de los IC y ECE del Ising. Requiere los pasos 6 a 8. | < 1 min |
+| 10 | `Rscript 41_sintetico_gmrf.R` | Prueba con datos sintéticos: se simula x desde el GMRF y se comprueba que el código recupera σ0 y que los IC quedan calibrados. Lee `output/incertidumbre.rds` (paso 9). | ≈ 1.3 h |
+| 11 | `Rscript 42_verificar_marginal_gmrf.R` | Verifica el MCMC de grises con la verosimilitud marginal (x integrado). | minutos |
+| 12 | `Rscript 43_verificar_marginal_rgb.R` y luego `Rscript 43_verificar_marginal_rgb.R niveles=sig20 salida=output/rgb_marginal_sig20_n300k.rds` | La misma verificación para el RGB. La segunda llamada corresponde a σ0 = 0.20, que tiene 300 000 iteraciones. | ≈ 8 min por escenario |
+| 13 | `RSTUDIO_PANDOC=<ruta de pandoc> Rscript -e 'rmarkdown::render("informe/informe.Rmd")'` | Genera el informe en PDF. Las tablas y cifras se leen de `output/*.rds`. | minutos |
 
 Notas:
-- **Pasos 7 a 9 de una vez:** `Rscript 30_ejecutar.R`, sin argumentos, los corre en ese orden.
+- **Pasos 6 a 8 de una vez:** `Rscript 30_ejecutar.R`, sin argumentos, los corre en ese orden.
 - **Solo un nivel:** se puede correr un nivel con `Rscript 30_ejecutar.R ising rho05` o `Rscript 30_ejecutar.R rgb sig20`.
 - **Regenerar solo las figuras, sin MCMC:** `Rscript 30_ejecutar.R figuras`, `gmrf_figuras` o `rgb_figuras`.
 - **Corrida RGB interrumpida:** basta con volver a lanzar `Rscript 30_ejecutar.R rgb`. Cada cadena continúa desde su último checkpoint en `output/ckpt/` y el resultado es idéntico al de una corrida sin cortes.
@@ -123,8 +121,6 @@ BayesProject/
 ├── 03_ising.R                     MCMC del modelo de Ising
 ├── 04_gmrf_grises.R               MCMC del GMRF en escala de grises
 ├── 05_gmrf_rgb.R                  MCMC del GMRF RGB (con checkpoints)
-│   ── 1x: verificación ──
-├── 10_verificar_codigo.R          verificación de los barridos, de los MCMC y tiempos
 │   ── 2x: pilotos ──
 ├── 20_piloto_ising_K.R            sensibilidad a K (Ising)
 ├── 21_piloto_gmrf.R               iteraciones del GMRF en grises
@@ -141,8 +137,6 @@ BayesProject/
 ├── figuras/                   figuras del informe
 └── informe/                   informe.Rmd, tablas.R, referencias.bib y el PDF final
 ```
-
-`02_ising_experimento.R` y `scripts01_exploracion.R` son exploraciones iniciales de los autores, con otra semilla. No forman parte de los resultados del informe.
 
 ## Autores
 

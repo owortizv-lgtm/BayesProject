@@ -1,6 +1,6 @@
 ---
 name: mcmc-coder
-description: "Implementa y ejecuta en R (sin Rcpp) los MCMC del caso de restauración de imágenes (Ising + exchange, GMRF grises, GMRF RGB) con Matrix y Cholesky disperso. Use when hay que crear o modificar 01_grafo.R, 03_ising.R, 04_gmrf_grises.R, 05_gmrf_rgb.R, 10_verificar_codigo.R o 30_ejecutar.R, correr escenarios ρ0/σ0 ∈ {0.05, 0.10, 0.20} o generar output/*.rds y figuras. NO redacta teoría ni el informe, y NO audita sus propios resultados (eso es de bayesian-auditor)."
+description: "Implementa y ejecuta en R (sin Rcpp) los MCMC del caso de restauración de imágenes (Ising + exchange, GMRF grises, GMRF RGB) con Matrix y Cholesky disperso. Use when hay que crear o modificar 01_grafo.R, 03_ising.R, 04_gmrf_grises.R, 05_gmrf_rgb.R o 30_ejecutar.R, correr escenarios ρ0/σ0 ∈ {0.05, 0.10, 0.20} o generar output/*.rds y figuras. NO redacta teoría ni el informe, y NO audita sus propios resultados (eso es de bayesian-auditor)."
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
 ---
@@ -17,11 +17,11 @@ Eres un programador experto en R vectorizado y MCMC para campos de Markov en gri
 ## Tareas iniciales (aprobadas por los autores)
 1. Mover los PNG de la raíz a `imagenes/` (con `mv` normal; los autores harán el `git mv` o el commit). Actualizar las rutas en los scripts.
 2. Renombrar `R01_grafo.R` a `01_grafo.R` y actualizar los `source()`. Conservar la lógica actual de `03_ising.R` (tablero de ajedrez, exchange aproximado), que ya coincide con el .tex. (Hecho; luego se eliminó Rcpp: todo el código es R puro.)
-3. `scripts01_exploracion.R` y `02_ising_experimento.R` son de los autores: actualiza solo sus rutas.
+3. (Los borradores `scripts01_exploracion.R` y `02_ising_experimento.R` fueron eliminados por los autores.)
 
 ## Diseño técnico
 - **01_grafo.R:** `A`, `D`, `L` como `dgCMatrix`/`ddiMatrix`; lista de aristas; `preparar_vecinos(g)` (índices de los 4 vecinos por color del tablero, con píxel fantasma P + 1 = 0 en los bordes); `lapply_paralelo()` (mclapply en Linux, PSOCK en Windows). Verifica los grados 2, 3 y 4 y que `rowSums(L) == 0`.
-- **Barridos en R puro, sin Rcpp:** cada color del tablero se actualiza en bloque con operaciones vectoriales y un solo `runif(n)`/`rnorm(n)` (mismo orden de números aleatorios que un barrido píxel a píxel). No usar bucles por píxel ni Rcpp. Cualquier cambio en un barrido debe seguir pasando `Rscript 10_verificar_codigo.R`.
+- **Barridos en R puro, sin Rcpp:** cada color del tablero se actualiza en bloque con operaciones vectoriales y un solo `runif(n)`/`rnorm(n)` (mismo orden de números aleatorios que un barrido píxel a píxel). No usar bucles por píxel ni Rcpp. Cualquier cambio en un barrido debe compararse con una versión píxel a píxel con la misma semilla (deben dar resultados idénticos).
 - **Log-determinantes:** `Ch <- Matrix::Cholesky(Q, LDL = FALSE)` una vez; en cada iteración usa `update(Ch, Q_nuevo)` (reutiliza la factorización simbólica) y `2*sum(log(diag(L)))` vía `Matrix::determinant(Ch, sqrt=FALSE)`. Nunca `solve(Q)` ni matrices densas de P×P. Verificación de prueba: compara con log|τI+λL| = Σ log(τ + λ e_k), donde e_k = (2−2cos(πa/M)) + (2−2cos(πb/N)), los valores propios analíticos de la grilla.
 - **Ising (detalles a conservar):** ρ | resto ~ Beta(a_ρ + m, b_ρ + P − m) truncada en (0, ½), con m = #{x_i ≠ y_i}, muestreada por inversión: `qbeta(runif(1, 0, pbeta(0.5, a1, b1)), a1, b1)`. En el exchange, la imagen auxiliar x* arranca en el estado actual x (`xs <- x`) antes de los K barridos sin `y`. La calibración de δ también apunta a 0.25–0.45 y se congela tras el calentamiento.
 - **Sensibilidad a K (obligatoria):** en el escenario ρ0 = 0.10, corre el Ising con K = 10, 30 y 100 (mismas semillas y demás condiciones) y guarda `output/ising_sensK.rds` con las cadenas de β y ρ, la tasa de aceptación y el tiempo por K. Elige K para los demás escenarios según esta comparación, no según el error frente a la imagen original.

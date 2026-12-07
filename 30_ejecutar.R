@@ -122,7 +122,7 @@ figuras_ising <- function(x0, M, N, niveles = c("rho05", "rho10", "rho20")) {
 # n_iter / burn: burn = 2000 porque con burn = 1000 una cadena tuvo Geweke alto;
 # 10 000 iteraciones post-burn por cadena. Iguales para los tres escenarios.
 # rho_ini de la cadena 1 POR ESCENARIO (lo que realmente se usó): en rho0 = 0.05 el
-# inicio original 0.05 coincidía con el valor verdadero (regla 2 de CLAUDE.md); ese
+# inicio original 0.05 coincidía con el valor verdadero (contradice la regla de no usar valores verdaderos como inicio); ese
 # escenario se repitió con 0.06 (corrida anterior: output/ising_rho05_rhoini005.rds).
 # rho0 = 0.10 y 0.20 no se repitieron: su cadena 1 arrancó en rho = 0.05 (no coincide
 # con su rho0). Las cadenas 2 y 3 no cambian (inicios_isi).
