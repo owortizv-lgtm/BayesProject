@@ -1,30 +1,31 @@
-# Grafo de vecindad y vectorización ----------
+# Grafo de vecindad y vectorización
 # Grafo de 4 vecinos para una imagen M x N, matrices A, D, L = D - A (Matrix)
-# y utilidades de vectorización. Orden de píxeles: por columnas (as.vector),
-# es decir, el píxel (i, j) tiene índice i + (j - 1) * M.
+# Orden de píxeles: por columnas (as.vector), es decir, el píxel (i, j) tiene
+# índice i + (j - 1) * M.
 
 library(Matrix)
 
-# Construcción del grafo ----------
+# Construcción del grafo
 # A es dgCMatrix (dispersa, simétrica). Los barridos de Gibbs no recorren A: usan
-# preparar_vecinos() (abajo), que da los vecinos de cada píxel como índices.
+# preparar_vecinos(), que da los vecinos de cada píxel como índices.
 construir_grafo <- function(M, N) {
-     P   <- M * N
-     idx <- matrix(seq_len(P), M, N)
-     # aristas verticales (i,j)-(i+1,j) y horizontales (i,j)-(i,j+1)
-     v <- cbind(as.vector(idx[-M, ]), as.vector(idx[-1, ]))
+     P   <- M * N #número píxeles
+     idx <- matrix(seq_len(P), M, N) #matriz con índice de cada píxel
+     #aristas verticales (i,j)-(i+1,j) y horizontales (i,j)-(i,j+1)
+     v <- cbind(as.vector(idx[-M, ]), as.vector(idx[-1, ])) 
      h <- cbind(as.vector(idx[, -N]), as.vector(idx[, -1]))
-     e <- rbind(v, h)
+     e <- rbind(v, h) #lista de aristas
      A <- Matrix::sparseMatrix(i = c(e[, 1], e[, 2]),
                                j = c(e[, 2], e[, 1]),
-                               x = 1, dims = c(P, P))
-     d <- Matrix::rowSums(A)
-     D <- Matrix::Diagonal(P, d)
+                               x = 1, dims = c(P, P)) #coloca un 1 en cada arista
+     d <- Matrix::rowSums(A) 
+     D <- Matrix::Diagonal(P, d) #matriz diagonal de grados
      L <- D - A
      list(A = A, D = D, L = L, d = d, aristas = e, M = M, N = N, P = P)
 }
+#la matriz L se usa en la precisión de GMRF y RGB
 
-# Vecinos por color del tablero (para los barridos vectorizados en R) ----------
+# Vecinos por color del tablero (para los barridos vectorizados en R)
 # Se calcula una vez por cadena. Para cada color (0 y 1) guarda:
 #   idx         píxeles de ese color, en orden creciente;
 #   v1, ..., v4 vecino izquierdo (k - M), superior (k - 1), inferior (k + 1) y derecho
@@ -35,14 +36,14 @@ construir_grafo <- function(M, N) {
 # z[v1] + z[v2] + z[v3] + z[v4] para todos los píxeles, sin casos de borde.
 # e1, e2: extremos de cada arista (una vez cada una), para S(x), x'Lx y X'LX.
 preparar_vecinos <- function(g) {
-     M <- g$M; N <- g$N; P <- g$P
-     k <- seq_len(P)
+     M <- g$M; N <- g$N; P <- g$P #saca M, N y P del grafo
+     k <- seq_len(P) #índices del píxel
      i <- (k - 1L) %% M + 1L                     # fila del píxel k
      j <- (k - 1L) %/% M + 1L                    # columna del píxel k
-     fant <- P + 1L
+     fant <- P + 1L #índice del píxel fantasma que vale 0
      nb <- cbind(ifelse(j > 1, k - M, fant), ifelse(i > 1, k - 1L, fant),
-                 ifelse(i < M, k + 1L, fant), ifelse(j < N, k + M, fant))
-     storage.mode(nb) <- "integer"
+                 ifelse(i < M, k + 1L, fant), ifelse(j < N, k + M, fant)) #matrix Px4 con los vecinos de cada píxel
+     storage.mode(nb) <- "integer" #guarda índices como enteros
      col <- colorear_tablero(M, N)
      color <- lapply(c(0, 1), function(cc) {
           ii <- which(col == cc)
@@ -53,17 +54,14 @@ preparar_vecinos <- function(g) {
      list(color = color, e1 = g$aristas[, 1], e2 = g$aristas[, 2], P = P)
 }
 
-# Vectorización ----------
+# Vectorización
 # imagen matricial -> vector (y de vuelta)
 img_a_vec <- function(img) as.vector(img)
 vec_a_img <- function(x, M, N) matrix(x, M, N)
 
 # RGB: arreglo M x N x 3 -> matriz P x 3 (columnas R, G, B)
 # Orden: as.vector(rgb_a_mat(img)) apila por canal (R, G, B), lo que
-# corresponde a la precisión Omega %x% (I_P + lambda L). teoria.tex
-# (\section{Imagen RGB) apila por píxel con Q = (I_P + lambda L) %x% Omega,
-# que corresponde a as.vector(t(X)). En 04 no construir la matriz 3P x 3P:
-# usar |Q| = |I_P + lambda L|^3 |Omega|^P (misma sección de teoria.tex).
+# corresponde a la precisión. teoria.tex
 rgb_a_mat <- function(img) {
      stopifnot("rgb_a_mat requiere un arreglo M x N x 3 (sin canal alfa)" =
                     length(dim(img)) == 3 && dim(img)[3] == 3)
@@ -71,7 +69,7 @@ rgb_a_mat <- function(img) {
 }
 mat_a_rgb <- function(X, M, N) array(X, dim = c(M, N, 3))
 
-# Tablero de ajedrez ----------
+# Tablero de ajedrez
 # Color (i + j) %% 2 de cada píxel, en orden por columnas (longitud P).
 # Para el Gibbs por tablero del Ising: dos píxeles del mismo color nunca son
 # vecinos, así que cada color se actualiza en bloque.
@@ -87,13 +85,6 @@ adyacencia_cadena <- function(k) {
 }
 
 # Paralelización portátil (Linux y Windows) ----------
-# Reemplazo directo de parallel::mclapply (mismos argumentos). En Linux/macOS llama a
-# mclapply tal cual. En Windows mclapply no admite mc.cores > 1, así que se usa un
-# clúster PSOCK: cada proceso abre una sesión nueva de R, por lo que se le copian el
-# directorio de trabajo, el paquete Matrix y todos los objetos globales (funciones,
-# hiperparámetros, y ...). Los resultados no cambian, porque cada tarea fija su propia
-# semilla con set.seed() dentro de la función MCMC. Como en mclapply, una tarea que
-# falla devuelve un objeto "try-error" en vez de detener a las demás.
 lapply_paralelo <- function(X, FUN, ..., mc.cores = 1L, mc.preschedule = TRUE) {
      n_nuc <- min(mc.cores, length(X))
      if (.Platform$OS.type != "windows" || n_nuc <= 1)
@@ -111,7 +102,7 @@ lapply_paralelo <- function(X, FUN, ..., mc.cores = 1L, mc.preschedule = TRUE) {
      res
 }
 
-# Verificación del grafo ----------
+# Verificación del grafo
 verificar_grafo <- function(g, P_max_eigen = 200, n_pix = 10, seed = 1) {
      stopifnot("verificar_grafo requiere M, N >= 2" = g$M >= 2 && g$N >= 2)
      M <- g$M; N <- g$N; P <- g$P; A <- g$A; L <- g$L
@@ -185,8 +176,7 @@ verificar_vectorizacion <- function(M, N, seed = 1) {
      invisible(TRUE)
 }
 
-# Prueba (solo con Rscript, no con source) ----------
-# Ejecutar desde la raíz del proyecto (rutas relativas imagenes/).
+# Prueba
 if (sys.nframe() == 0) {
      # malla pequeña (incluye chequeo de autovalores)
      verificar_grafo(construir_grafo(4, 5))

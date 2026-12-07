@@ -59,9 +59,12 @@ leer_cache <- function(arch, extraer) {
      firma <- list(mtime = as.numeric(info$mtime), size = info$size, ext = paste(deparse(extraer), collapse = ""))
      e <- almacen[[arch]]
      if (!is.null(e) && identical(e$firma, firma)) return(e$obj)
-     # memoria: solo se carga un .rds a la vez y se exige > 3000 MB disponibles
+     # memoria: solo se carga un .rds a la vez y se exige > 3000 MB disponibles. `free` solo
+     # existe en Linux: en Windows/macOS (o si el comando falla) no se espera y se continúa.
      repeat {
-          libre <- suppressWarnings(as.numeric(system("free -m | awk 'NR==2{print $7}'", intern = TRUE)))
+          libre <- if (Sys.info()[["sysname"]] == "Linux")
+               tryCatch(suppressWarnings(as.numeric(system("free -m | awk 'NR==2{print $7}'", intern = TRUE))),
+                        error = function(e) NA_real_) else NA_real_
           if (length(libre) == 0 || is.na(libre) || libre > 3000) break
           Sys.sleep(30)
      }
