@@ -74,8 +74,8 @@ img  <- leer_imagen(ruta, tipo = "binaria")        # "binaria", "grises" o "rgb"
 # 2. Agregar ruido: cada píxel cambia con probabilidad 0.10
 y <- contaminar(img, nivel = 0.10, semilla = 2101)
 
-# 3. Restaurar (corrida corta de prueba; el modelo se elige según el tipo de imagen)
-fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))
+# 3. Restaurar (menos iteraciones que el informe; el modelo se elige según el tipo de imagen)
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, K = 100))
 
 # 4. Ver el resultado y medir el error
 plot(fit, original = img)
@@ -83,7 +83,18 @@ print(fit)                                         # resumen posterior y converg
 evaluar(fit, original = img)                       # proporción de píxeles recuperados
 ```
 
-Este ejemplo tarda unos 15 segundos. El 98.7 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada. Es solo una prueba: `print(fit)` avisa que las cadenas todavía no cumplen el criterio de convergencia.
+Este ejemplo tarda unos 5 minutos (menos con `paralelo = TRUE` dentro de `control_mcmc()`). El 98.5 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada.
+
+**El ejemplo usa menos iteraciones que el informe**, para que sea rápido:
+
+| Por cadena | Ejemplo | Informe (Ising) |
+|:--|:--|:--|
+| Iteraciones totales (`n_iter`) | 1 000 | 12 000 |
+| Calentamiento, se descartan (`n_burn`) | 200 | 2 000 |
+| Iteraciones usadas para restaurar (`n_iter - n_burn`) | 800 | 10 000 |
+| Barridos de la imagen auxiliar en cada iteración (`K`) | 100 | 300 |
+
+El total ya incluye el calentamiento. Como se corren 3 cadenas, la restauración del informe usa 3 × 10 000 = 30 000 iteraciones, y la del ejemplo, 3 × 800 = 2 400. El ejemplo no sirve para sacar conclusiones: `print(fit)` avisa que todavía no cumple el criterio de convergencia. Para usar los valores del informe basta con `restaurar(y)`.
 
 Para restaurar una imagen propia que ya tiene ruido:
 
