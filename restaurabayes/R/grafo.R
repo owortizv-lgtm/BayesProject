@@ -1,7 +1,8 @@
 # Copia de 01_grafo.R (md5 b83c2355dd21ce33df04b0f08893624a) para el paquete restaurabayes.
 # Cambios frente al original (no alteran las cadenas):
 #   - sin library(Matrix) ni el bloque de prueba final (usa rutas del proyecto).
-#   - lapply_paralelo(): los nodos PSOCK cargan el paquete; argumento psock.
+#   - lapply_paralelo(): los nodos PSOCK cargan el paquete y la sesión principal puede
+#     mostrar el avance mientras espera; argumentos psock y vigilar.
 #   - set.seed(seed) -> fijar_semilla(seed): misma semilla, con el generador fijado.
 
 # Grafo de vecindad y vectorización
@@ -90,26 +91,60 @@ adyacencia_cadena <- function(k) {
 
 # Paralelización portátil (Linux, macOS y Windows) ----------
 # psock: TRUE fuerza el camino de Windows en cualquier sistema (pruebas internas).
+# vigilar: función sin argumentos que la sesión principal llama mientras espera (PSOCK).
 # En PSOCK cada nodo recibe las rutas de librerías, carga restaurabayes y obtiene los
 # datos como argumentos: no usa setwd() ni exporta globalenv().
 lapply_paralelo <- function(X, FUN, ..., mc.cores = 1L, mc.preschedule = TRUE,
-                            psock = .Platform$OS.type == "windows") {
+                            psock = .Platform$OS.type == "windows", vigilar = NULL) {
      n_nuc <- min(mc.cores, length(X))
      if (!psock || n_nuc <= 1)
           return(parallel::mclapply(X, FUN, ..., mc.cores = n_nuc,
                                     mc.preschedule = mc.preschedule))
-     cl <- parallel::makePSOCKcluster(n_nuc, outfile = "")   # "": se ven los avisos de los nodos
-     on.exit(parallel::stopCluster(cl), add = TRUE)
+     cl <- parallel::makePSOCKcluster(n_nuc)
+     on.exit(try(parallel::stopCluster(cl), silent = TRUE), add = TRUE)
      preparar <- function(rutas) {
           .libPaths(rutas); loadNamespace("restaurabayes"); NULL
      }
      environment(preparar) <- globalenv()   # el nodo aún no encuentra el paquete
      parallel::clusterCall(cl, preparar, .libPaths())
-     res <- parallel::parLapplyLB(cl, X, function(x, ...) try(FUN(x, ...), silent = TRUE), ...,
-                                  chunk.size = 1)                  # una tarea a la vez
-     names(res) <- names(X)
+     repartir_psock(cl, X, FUN, ..., vigilar = vigilar)
+}
+
+# Reparte una tarea a la vez por nodo, como parallel::parLapplyLB(chunk.size = 1), que no
+# devuelve el control hasta terminar. Aquí la sesión principal espera en tramos de 0.5 s y
+# llama a vigilar(): así dibuja la barra, porque RStudio no muestra la salida de los nodos.
+# Usa el formato de mensajes de los nodos de parallel (EXEC / VALUE). Si un nodo muere, su
+# tarea queda en NULL y las demás siguen en los otros nodos.
+repartir_psock <- function(cl, X, FUN, ..., vigilar = NULL) {
+     res   <- vector("list", length(X)); names(res) <- names(X)
+     cola  <- seq_along(X)
+     tarea <- rep(NA_integer_, length(cl))              # tarea en curso de cada nodo
+     vivo  <- rep(TRUE, length(cl))
+     repeat {
+          for (k in which(vivo & is.na(tarea))) {
+               if (length(cola) == 0) break
+               datos <- list(fun = correr_protegida, args = list(FUN, X[[cola[1]]], ...),
+                             return = TRUE, tag = NULL)
+               vivo[k] <- tryCatch({
+                    serialize(list(type = "EXEC", data = datos, tag = NULL), cl[[k]]$con)
+                    TRUE
+               }, error = function(e) FALSE)
+               if (vivo[k]) { tarea[k] <- cola[1]; cola <- cola[-1] }
+          }
+          activos <- which(!is.na(tarea))
+          if (length(activos) == 0) break
+          listos <- activos[socketSelect(lapply(activos, function(k) cl[[k]]$con), timeout = 0.5)]
+          for (k in listos) {
+               msj <- tryCatch(unserialize(cl[[k]]$con), error = function(e) NULL)
+               if (is.null(msj)) vivo[k] <- FALSE
+               else if (!is.null(msj$value)) res[[tarea[k]]] <- msj$value
+               tarea[k] <- NA
+          }
+          if (!is.null(vigilar)) vigilar()
+     }
      res
 }
+correr_protegida <- function(FUN, x, ...) try(FUN(x, ...), silent = TRUE)
 
 # Verificación del grafo
 verificar_grafo <- function(g, P_max_eigen = 200, n_pix = 10, seed = 1) {

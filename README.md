@@ -74,8 +74,8 @@ img  <- leer_imagen(ruta, tipo = "binaria")        # "binaria", "grises" o "rgb"
 # 2. Agregar ruido: cada píxel cambia con probabilidad 0.10
 y <- contaminar(img, nivel = 0.10, semilla = 2101)
 
-# 3. Restaurar (corrida corta de prueba; el modelo se elige según el tipo de imagen)
-fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))
+# 3. Restaurar (menos iteraciones que el informe; el modelo se elige según el tipo de imagen)
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, K = 100))
 
 # 4. Ver el resultado y medir el error
 plot(fit, original = img)
@@ -83,15 +83,87 @@ print(fit)                                         # resumen posterior y converg
 evaluar(fit, original = img)                       # proporción de píxeles recuperados
 ```
 
-Este ejemplo tarda unos 15 segundos. El 98.7 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada. Es solo una prueba: `print(fit)` avisa que las cadenas todavía no cumplen el criterio de convergencia.
+Este ejemplo tarda unos 5 minutos (menos con `paralelo = TRUE` dentro de `control_mcmc()`). El 98.5 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada.
 
-Para restaurar una imagen propia que ya tiene ruido:
+**El ejemplo usa menos iteraciones que el informe**, para que sea rápido:
+
+| Por cadena | Ejemplo | Informe (Ising) |
+|:--|:--|:--|
+| Iteraciones totales (`n_iter`) | 1 000 | 12 000 |
+| Calentamiento, se descartan (`n_burn`) | 200 | 2 000 |
+| Iteraciones usadas para restaurar (`n_iter - n_burn`) | 800 | 10 000 |
+| Barridos de la imagen auxiliar en cada iteración (`K`) | 100 | 300 |
+
+El total ya incluye el calentamiento. Como se corren 3 cadenas, la restauración del informe usa 3 × 10 000 = 30 000 iteraciones, y la del ejemplo, 3 × 800 = 2 400. El ejemplo no sirve para sacar conclusiones: `print(fit)` avisa que todavía no cumple el criterio de convergencia. Para usar los valores del informe basta con `restaurar(y)`.
+
+**Con su propia imagen:**
 
 ```r
-fit <- restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))
+library(restaurabayes)
+img <- leer_imagen(file.choose(), tipo = "rgb")    # abre una ventana para elegir el PNG; "binaria", "grises" o "rgb"
+plot(img)
+
+# Si la imagen está limpia: agregar ruido, restaurar y medir el error
+y   <- contaminar(img, nivel = 0.10, semilla = 123)
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit, original = img)
+evaluar(fit, original = img)
+
+# Si la imagen ya tiene ruido: restaurarla directamente (no hay original para evaluar)
+fit <- restaurar(img, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit)
 ```
 
+- `file.choose()` necesita una sesión interactiva, como RStudio. En un script, escriba la ruta: `leer_imagen("C:/Users/usuario/Downloads/mi_imagen.png", tipo = "rgb")`. En Windows use `/` en lugar de `\`.
+- La imagen debe ser un PNG sin transparencia. Para otro formato, como JPG, ábrala en un editor y guárdela como PNG: cambiar la extensión no basta.
+- **Tamaño:** acepta cualquier tamaño desde 4 × 4 píxeles y no tiene que ser cuadrada, pero se recomienda usar imágenes pequeñas, de unos 128 × 128 (las del informe) a 150 × 150, porque el tiempo crece mucho: una de 256 × 256 tarda entre 4 y 7 veces más que una de 128 × 128, y una de 512 × 512, entre 17 y 60 veces más. Reduzca antes las imágenes grandes con un editor.
+- `system.file()` solo encuentra las imágenes que vienen dentro de la librería.
+- Estas iteraciones son para una prueba. Antes de sacar conclusiones, revise la convergencia con `print(fit)` y aumente `n_iter` si no se cumple.
+
 `restaurar(y)`, sin `control`, usa las iteraciones y los hiperparámetros del proyecto. En imágenes de 128 × 128, cada cadena tarda cerca de 1 h en Ising, de 30 a 40 min en grises y más de 2 h en RGB. Las demás opciones (hiperparámetros, cadenas, valores iniciales y ejecución en paralelo) están en el [README de la librería](restaurabayes/README.md).
+
+### Reproducir los resultados del informe
+
+Hay dos formas:
+
+- **Con los scripts:** genera todas las tablas y figuras. Ver [Orden de ejecución](#orden-de-ejecución).
+- **Con la librería:** repite un escenario a la vez. Hay que usar la misma imagen, nivel de ruido, semillas, iteraciones e hiperparámetros.
+
+Ejemplo, desde la raíz del proyecto, para grises con σ0 = 0.10:
+
+```r
+library(restaurabayes)
+img <- leer_imagen("imagenes/camera_grises.png", tipo = "grises")
+y   <- contaminar(img, nivel = 0.10, semilla = 3101)        # semilla del ruido
+fit <- restaurar(y, semilla = 0,                            # cadenas con semillas 1, 2 y 3
+                 control = control_mcmc(paralelo = TRUE))   # las 3 cadenas a la vez
+print(fit)
+evaluar(fit, original = img)
+```
+
+Para los demás escenarios, cambie la imagen, el tipo, el nivel y la semilla del ruido. La última columna es el valor del informe que debe dar `evaluar()`:
+
+| Imagen | `tipo` | `nivel` | `semilla` del ruido | Cambio en `restaurar()` | Resultado del informe |
+|:--|:--|:--|:--|:--|:--|
+| `horse_binaria.png` | `"binaria"` | 0.05 | 2051 | ninguno | 98.63 % recuperado |
+| | | 0.10 | 2101 | `iniciales = ini` | 98.35 % recuperado |
+| | | 0.20 | 2201 | `iniciales = ini` | 97.64 % recuperado |
+| `camera_grises.png` | `"grises"` | 0.05 | 3051 | ninguno | MSE 0.002318, SNR 21.63 dB |
+| | | 0.10 | 3101 | ninguno | MSE 0.004698, SNR 18.56 dB |
+| | | 0.20 | 3201 | ninguno | MSE 0.006034, SNR 17.47 dB |
+| `astronaut_rgb.png` | `"rgb"` | 0.05 | 4051 | ninguno | MSE 0.001582, SNR 22.78 dB |
+| | | 0.10 | 4101 | ninguno | MSE 0.004313, SNR 18.43 dB |
+| | | 0.20 | 4201 | `n_iter = 300000` en `control_mcmc()` | MSE 0.012954, SNR 13.65 dB |
+
+En RGB, el MSE y la SNR son los globales de los tres canales. En Ising con ρ0 = 0.10 y 0.20, la cadena 1 del informe empezó en ρ = 0.05, mientras que la librería empieza en 0.06. Para usar el mismo inicio:
+
+```r
+ini <- valores_iniciales("ising")
+ini$rho_ini[1] <- 0.05
+fit <- restaurar(y, iniciales = ini, control = control_mcmc(paralelo = TRUE))
+```
+
+En la misma máquina los resultados son idénticos: se comprobó con la corrida completa del ejemplo (grises, σ0 = 0.10; unos 35 minutos) y con corridas cortas de los tres modelos. Entre sistemas operativos pueden cambiar los últimos decimales, y en corridas muy largas esa diferencia puede separar las cadenas; aun así, si convergen, la restauración es casi la misma.
 
 ## Requisitos
 

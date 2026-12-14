@@ -32,9 +32,9 @@ defecto) usa los del proyecto para el modelo.}
 defecto) son 1, 2 y 3, las del proyecto. Si alguna coincide con la semilla del ruido de \code{y}, da
 un aviso, porque la cadena repetiría los números aleatorios del ruido; las semillas no cambian.}
 
-\item{progreso}{Si es \code{TRUE} (por defecto) muestra el avance: una barra por cadena o, en
-paralelo, un contador de cadenas terminadas. En paralelo en Windows ese contador se ve en la
-terminal, pero RStudio y RGui no muestran la salida de los nodos. No cambia los resultados.}
+\item{progreso}{Si es \code{TRUE} (por defecto) muestra el avance: una barra por cadena. En
+paralelo, en Windows muestra una sola barra con el porcentaje de cada cadena, y en Linux y
+macOS un contador de cadenas terminadas. No cambia los resultados.}
 }
 \value{
 Un objeto \code{restauracion}, una lista con:

@@ -33,14 +33,52 @@ Funciona en Windows, macOS y Linux y no necesita compilador propio: todo el cód
 library(restaurabayes)
 img <- leer_imagen(system.file("extdata", "horse_binaria.png", package = "restaurabayes"), tipo = "binaria")
 y   <- contaminar(img, nivel = 0.10, semilla = 2101)
-fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))  # corrida corta de prueba
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, K = 100))  # menos iteraciones que el informe
 plot(fit, original = img)
 evaluar(fit, original = img)
 ```
 
-Esta corrida tarda menos de un minuto y solo sirve para probar la instalación. Para obtener resultados interpretables empiece con `restaurar(y)`, que usa los valores del proyecto, y revise la convergencia con `print(fit)`.
+Este ejemplo tarda unos 5 minutos (menos con `paralelo = TRUE` dentro de `control_mcmc()`). El 98.5 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada.
 
-Otras dos imágenes de ejemplo vienen en el paquete: `camera_grises.png` (`tipo = "grises"`) y `astronaut_rgb.png` (`tipo = "rgb"`). Para restaurar una imagen propia que ya tiene ruido basta con `restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))`; `leer_imagen()` también acepta una URL. El costo crece con el número de píxeles, así que conviene reducir las imágenes grandes antes de leerlas.
+**El ejemplo usa menos iteraciones que el informe**, para que sea rápido:
+
+| Por cadena | Ejemplo | Informe (Ising) |
+|:--|:--|:--|
+| Iteraciones totales (`n_iter`) | 1 000 | 12 000 |
+| Calentamiento, se descartan (`n_burn`) | 200 | 2 000 |
+| Iteraciones usadas para restaurar (`n_iter - n_burn`) | 800 | 10 000 |
+| Barridos de la imagen auxiliar en cada iteración (`K`) | 100 | 300 |
+
+El total ya incluye el calentamiento. Como se corren 3 cadenas, la restauración del informe usa 3 × 10 000 = 30 000 iteraciones, y la del ejemplo, 3 × 800 = 2 400. El ejemplo no sirve para sacar conclusiones: `print(fit)` avisa que todavía no cumple el criterio de convergencia. Para usar los valores del informe basta con `restaurar(y)`; revise después la convergencia con `print(fit)`. Los valores de grises y RGB están en [Parámetros de ejecución](#parámetros-de-ejecución-control_mcmc).
+
+Para probar solo que la instalación funciona, bastan unos segundos con `control_mcmc(n_iter = 200, n_burn = 100, K = 20)`.
+
+Otras dos imágenes de ejemplo vienen en el paquete: `camera_grises.png` (`tipo = "grises"`) y `astronaut_rgb.png` (`tipo = "rgb"`).
+
+## Con su propia imagen
+
+```r
+library(restaurabayes)
+img <- leer_imagen(file.choose(), tipo = "rgb")    # abre una ventana para elegir el PNG; "binaria", "grises" o "rgb"
+plot(img)
+
+# Si la imagen está limpia: agregar ruido, restaurar y medir el error
+y   <- contaminar(img, nivel = 0.10, semilla = 123)
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit, original = img)
+evaluar(fit, original = img)
+
+# Si la imagen ya tiene ruido: restaurarla directamente (no hay original para evaluar)
+fit <- restaurar(img, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit)
+```
+
+- `file.choose()` necesita una sesión interactiva, como RStudio. En un script, escriba la ruta: `leer_imagen("C:/Users/usuario/Downloads/mi_imagen.png", tipo = "rgb")`. En Windows use `/` en lugar de `\`.
+- La imagen debe ser un PNG sin transparencia. Para otro formato, como JPG, ábrala en un editor y guárdela como PNG: cambiar la extensión no basta.
+- **Tamaño:** acepta cualquier tamaño desde 4 × 4 píxeles y no tiene que ser cuadrada, pero se recomienda usar imágenes pequeñas, de unos 128 × 128 (las del informe) a 150 × 150, porque el tiempo crece mucho: una de 256 × 256 tarda entre 4 y 7 veces más que una de 128 × 128, y una de 512 × 512, entre 17 y 60 veces más. Reduzca antes las imágenes grandes con un editor.
+- `system.file()` solo encuentra las imágenes que vienen dentro de la librería.
+- Estas iteraciones son para una prueba. Antes de sacar conclusiones, revise la convergencia con `print(fit)` y aumente `n_iter` si no se cumple.
+- `leer_imagen()` también acepta una URL.
 
 ## Funciones
 
@@ -112,7 +150,7 @@ En secuencial, las 3 cadenas tardan el triple. Con `paralelo = TRUE` y al menos 
 
 - La cadena c usa la semilla `semilla + c`. El resultado es idéntico en secuencial o en paralelo, con o sin barra de avance, y no depende del `RNGkind()` del usuario.
 - En la misma máquina, los resultados son idénticos a los de los scripts originales. Entre sistemas operativos pueden diferir en los últimos decimales.
-- En paralelo se muestra un contador de cadenas terminadas en lugar de la barra. En Windows ese contador no se ve dentro de RStudio ni de RGui, porque no muestran la salida de los procesos hijos.
+- En paralelo, en Windows se muestra una sola barra con el porcentaje de cada cadena, y en Linux y macOS un contador de cadenas terminadas.
 - Las pruebas de equivalencia necesitan los scripts originales del repositorio. Si el paquete se prueba fuera de él, hay que definir la variable de entorno `RESTAURABAYES_ORIG` con su ruta; si no se encuentran, esas pruebas se omiten.
 
 - En macOS, `paralelo = TRUE` usa procesos bifurcados (`fork`), que pueden ser inestables dentro de RStudio. Si falla, use la terminal o `paralelo = FALSE`.

@@ -69,6 +69,37 @@ test_that("el camino PSOCK (Windows) da lo mismo que el secuencial", {
      }
 })
 
+test_that("en PSOCK la barra la dibuja la sesión principal y admite más cadenas que nodos", {
+     skip_if_not("restaurabayes" %in% rownames(utils::installed.packages()),
+                 "restaurabayes no está instalado")
+     op <- options(cli.dynamic = TRUE, cli.progress_show_after = 0, cli.width = 200)
+     on.exit(options(op))
+     interno <- getFromNamespace("restaurar_interno", "restaurabayes")
+     y  <- observada16("gmrf")
+     ct <- function(...) control_mcmc(n_iter = 1500, n_burn = 500, n_cadenas = 5, ...)
+     sec <- restaurar(y, control = ct(), progreso = FALSE)
+     txt <- capture.output(type = "message",
+          par <- interno(y, modelo = NULL, hiper = NULL, control = ct(paralelo = TRUE, n_nucleos = 2),
+                         iniciales = NULL, semilla = 0, progreso = TRUE, psock = TRUE))
+     expect_identical(comparables(par), comparables(sec))
+     txt <- paste(txt, collapse = " ")
+     expect_match(txt, "C1 [1-9][0-9]* % \\| C2 [0-9]+ %")   # avance real, no solo 0 %
+     expect_match(txt, "C5 100 %")
+})
+
+test_that("un error o la muerte de un nodo PSOCK no bloquea la sesión principal", {
+     skip_if_not("restaurabayes" %in% rownames(utils::installed.packages()),
+                 "restaurabayes no está instalado")
+     repartir <- getFromNamespace("lapply_paralelo", "restaurabayes")
+     f <- function(x) switch(x, a = stop("fallo propio"), b = quit(save = "no"), toupper(x))
+     environment(f) <- globalenv()
+     r <- repartir(list("a", "b", "c", "d"), f, mc.cores = 2, psock = TRUE)
+     expect_s3_class(r[[1]], "try-error")
+     expect_match(r[[1]], "fallo propio")
+     expect_null(r[[2]])
+     expect_identical(r[3:4], list("C", "D"))
+})
+
 test_that("coincide con la referencia guardada, con tolerancia entre sistemas", {
      # referencia.rds se generó una vez con data-raw/referencia.R
      ref <- readRDS(test_path("referencia.rds"))

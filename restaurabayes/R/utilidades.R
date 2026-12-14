@@ -69,13 +69,54 @@ crear_barra <- function(cadena, n_cadenas, n_iter, n_burn) {
           cerrar = function() conservar_rng(cli::cli_progress_done(id = id)))
 }
 
-# Aviso de cadena terminada desde un proceso hijo ----------
+# Avance en paralelo con PSOCK (Windows) ----------
+# Cada nodo anota su última iteración en un archivo de dir_fin; la sesión principal los lee
+# y dibuja una sola barra con el porcentaje de cada cadena.
+archivo_avance <- function(dir_fin, cadena) file.path(dir_fin, paste0("avance", cadena))
+anotar_avance <- function(cadena, n_iter, dir_fin) {
+     cada <- max(1, n_iter %/% 100)
+     function(t, tasa) {
+          if (t %% cada != 0 && t != n_iter) return(invisible())
+          # sin carpeta, la sesión principal terminó o se interrumpió: la cadena para
+          if (!dir.exists(dir_fin)) error("Corrida interrumpida.")
+          # un fallo al escribir solo afecta a la barra, no a la cadena
+          try(suppressWarnings(writeLines(as.character(t), archivo_avance(dir_fin, cadena))),
+              silent = TRUE)
+          invisible()
+     }
+}
+# Última iteración de cada cadena; si un archivo aún no se puede leer, deja el valor previo.
+leer_avance <- function(dir_fin, previo) {
+     for (c in seq_along(previo)) {
+          t <- tryCatch(suppressWarnings(as.numeric(readLines(archivo_avance(dir_fin, c), n = 1))),
+                        error = function(e) NA)
+          if (length(t) == 1 && !is.na(t)) previo[c] <- max(previo[c], t)
+     }
+     previo
+}
+crear_barra_paralela <- function(n_cadenas, n_iter, dir_fin) {
+     hecho <- rep(0, n_cadenas)
+     txt <- function() paste(sprintf("C%d %d %%", seq_len(n_cadenas),
+                                     as.integer(floor(100 * hecho / n_iter))), collapse = " | ")
+     id <- conservar_rng(cli::cli_progress_bar(
+          format = "Avance {cli::pb_percent} | restante {cli::pb_eta} | {cli::pb_extra$txt}",
+          total = n_cadenas * n_iter, extra = list(txt = txt()), clear = FALSE,
+          auto_terminate = FALSE, .auto_close = FALSE))
+     list(vigilar = function() {
+               hecho <<- leer_avance(dir_fin, hecho)
+               conservar_rng(cli::cli_progress_update(id = id, set = sum(hecho),
+                                                      extra = list(txt = txt())))
+          },
+          cerrar = function() conservar_rng(cli::cli_progress_done(id = id)))
+}
+
+# Aviso de cadena terminada desde un proceso bifurcado ----------
 # Cada cadena deja un archivo vacío en dir_fin; el contador es el número de archivos.
-# En procesos bifurcados se usa echo porque RStudio no muestra los message() de los hijos.
-avisar_fin <- function(cadena, n_cadenas, dir_fin, psock) {
+# Se usa echo porque RStudio no muestra los message() de los procesos bifurcados.
+avisar_fin <- function(cadena, n_cadenas, dir_fin) {
      file.create(file.path(dir_fin, paste0("cadena", cadena)))
-     txt <- sprintf("Cadenas terminadas: %d/%d", length(list.files(dir_fin)), n_cadenas)
-     if (psock) message(txt) else system2("echo", shQuote(txt))
+     system2("echo", shQuote(sprintf("Cadenas terminadas: %d/%d", length(list.files(dir_fin)),
+                                     n_cadenas)))
 }
 
 # Validación ----------

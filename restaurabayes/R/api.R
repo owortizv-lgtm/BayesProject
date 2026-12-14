@@ -519,6 +519,8 @@ correr_cadena <- function(tarea, comun) {
           avance <- barra$avance
           on.exit(barra$cerrar(), add = TRUE)
      }
+     if (comun$aviso == "archivo")
+          avance <- anotar_avance(tarea$cadena, ct$n_iter, comun$dir_fin)
      args <- list(g = g, n_iter = ct$n_iter, burn = ct$n_burn, seed = tarea$seed,
                   rango = ct$rango_acept, centro = ct$centro_acept, progreso = avance)
      suavizar <- identical(ini$x_ini, "suavizado")      # X inicial calculada solo con y
@@ -547,7 +549,7 @@ correr_cadena <- function(tarea, comun) {
                                sd_x = ini$sd_x)), args))
           })
      if (comun$aviso == "contador")
-          avisar_fin(tarea$cadena, ct$n_cadenas, comun$dir_fin, comun$psock)
+          avisar_fin(tarea$cadena, ct$n_cadenas, comun$dir_fin)
      f
 }
 
@@ -603,9 +605,9 @@ contar_nucleos <- function(control) {
 #' @param semilla Entero mayor o igual que 0. La cadena c usa la semilla `semilla + c`; con 0 (por
 #'   defecto) son 1, 2 y 3, las del proyecto. Si alguna coincide con la semilla del ruido de `y`, da
 #'   un aviso, porque la cadena repetiría los números aleatorios del ruido; las semillas no cambian.
-#' @param progreso Si es `TRUE` (por defecto) muestra el avance: una barra por cadena o, en
-#'   paralelo, un contador de cadenas terminadas. En paralelo en Windows ese contador se ve en la
-#'   terminal, pero RStudio y RGui no muestran la salida de los nodos. No cambia los resultados.
+#' @param progreso Si es `TRUE` (por defecto) muestra el avance: una barra por cadena. En
+#'   paralelo, en Windows muestra una sola barra con el porcentaje de cada cadena, y en Linux y
+#'   macOS un contador de cadenas terminadas. No cambia los resultados.
 #' @return Un objeto `restauracion`, una lista con:
 #'   * `modelo`, `y` y `restaurada`: el modelo, la imagen observada y la restaurada (`imagen_rb`).
 #'   * `cadenas`: `coda::mcmc.list` con los parámetros, sin calentamiento y con el adelgazamiento
@@ -686,7 +688,8 @@ restaurar_interno <- function(y, modelo, hiper, control, iniciales, semilla, pro
                 "si es una imagen gris guardada como RGB, use tipo = \"grises\".")
 
      n_nuc <- contar_nucleos(control)
-     aviso <- if (!progreso) "ninguno" else if (n_nuc > 1) "contador" else "barra"
+     aviso <- if (!progreso) "ninguno" else if (n_nuc <= 1) "barra"
+              else if (psock) "archivo" else "contador"
      seeds <- as.integer(semilla + seq_len(n_cad))
      # solo avisa: no cambia las semillas
      if (!is.null(y$semilla) && y$semilla %in% seeds)
@@ -696,10 +699,15 @@ restaurar_interno <- function(y, modelo, hiper, control, iniciales, semilla, pro
      tareas <- lapply(seq_len(n_cad), function(c)
           list(cadena = c, seed = seeds[c], ini = as.list(iniciales[c, ])))
      dir_fin <- tempfile("cadenas")
-     if (aviso == "contador") {
+     barra   <- NULL
+     if (aviso %in% c("contador", "archivo")) {
           dir.create(dir_fin)
           on.exit(unlink(dir_fin, recursive = TRUE), add = TRUE)
           cli::cli_inform("Corriendo {n_cad} cadenas en {n_nuc} procesos.")
+     }
+     if (aviso == "archivo") {
+          barra <- crear_barra_paralela(n_cad, control$n_iter, dir_fin)
+          on.exit(barra$cerrar(), add = TRUE)
      }
      t0 <- proc.time()[["elapsed"]]
      res <- conservar_rng({
@@ -707,9 +715,9 @@ restaurar_interno <- function(y, modelo, hiper, control, iniciales, semilla, pro
           # solo los datos observados: ni el nivel ni la semilla del ruido
           comun <- list(modelo = modelo, y = y$datos, g = construir_grafo(y$M, y$N),
                         hiper = hiper$valores, control = control, pix = pix, aviso = aviso,
-                        dir_fin = dir_fin, psock = psock)
+                        dir_fin = dir_fin)
           lapply_paralelo(tareas, correr_cadena, comun = comun, mc.cores = n_nuc,
-                          mc.preschedule = FALSE, psock = psock)
+                          mc.preschedule = FALSE, psock = psock, vigilar = barra$vigilar)
      })
      total <- proc.time()[["elapsed"]] - t0
      mal <- which(!vapply(res, is.list, logical(1)))    # NULL: proceso terminado (p. ej., sin RAM)
