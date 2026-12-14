@@ -43,6 +43,48 @@ Cada modelo se corre en tres escenarios de ruido, ρ0 o σ0 ∈ {0.05, 0.10, 0.2
 
 Cada panel muestra, por fila, la imagen original, la contaminada y la restaurada en los tres niveles de ruido. Las cifras completas están en el informe.
 
+## Librería `restaurabayes`
+
+Los tres modelos también están disponibles como librería de R en [`restaurabayes/`](restaurabayes/). Con unas pocas funciones se lee una imagen PNG, se contamina con ruido, se restaura y se mide el error. Con la misma semilla y la misma configuración, produce las mismas cadenas que los scripts de este repositorio.
+
+**Instalación** (R ≥ 4.1, sin compilador):
+
+```r
+install.packages("remotes")
+remotes::install_github("owortizv-lgtm/BayesProject", subdir = "restaurabayes")
+```
+
+**Ejemplo de uso:**
+
+```r
+library(restaurabayes)
+
+# 1. Leer la imagen original (incluida en la librería)
+ruta <- system.file("extdata", "horse_binaria.png", package = "restaurabayes")
+img  <- leer_imagen(ruta, tipo = "binaria")        # "binaria", "grises" o "rgb"
+
+# 2. Agregar ruido: cada píxel cambia con probabilidad 0.10
+y <- contaminar(img, nivel = 0.10, semilla = 2101)
+
+# 3. Restaurar (corrida corta de prueba; el modelo se elige según el tipo de imagen)
+fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))
+
+# 4. Ver el resultado y medir el error
+plot(fit, original = img)
+print(fit)                                         # resumen posterior y convergencia
+evaluar(fit, original = img)                       # proporción de píxeles recuperados
+```
+
+Este ejemplo tarda unos 15 segundos. El 98.7 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada. Es solo una prueba: `print(fit)` avisa que las cadenas todavía no cumplen el criterio de convergencia.
+
+Para restaurar una imagen propia que ya tiene ruido:
+
+```r
+fit <- restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))
+```
+
+`restaurar(y)`, sin `control`, usa las iteraciones y los hiperparámetros del proyecto. En imágenes de 128 × 128, cada cadena tarda cerca de 1 h en Ising, de 30 a 40 min en grises y más de 2 h en RGB. Las demás opciones (hiperparámetros, cadenas, valores iniciales y ejecución en paralelo) están en el [README de la librería](restaurabayes/README.md).
+
 ## Requisitos
 
 - **R ≥ 4.6** con los paquetes `Matrix`, `coda` y `png`. `parallel` viene incluido en R.
@@ -132,6 +174,8 @@ BayesProject/
 ├── 41_sintetico_gmrf.R            prueba con datos sintéticos (GMRF en grises)
 ├── 42_verificar_marginal_gmrf.R   verificación con la verosimilitud marginal (grises)
 ├── 43_verificar_marginal_rgb.R    verificación con la verosimilitud marginal (RGB)
+│   ── librería ──
+├── restaurabayes/                 librería de R con los tres modelos
 ├── teoria.tex, teoria_respuestas.tex
 ├── output/                    resultados .rds (se generan; no están en el repositorio)
 ├── figuras/                   figuras del informe

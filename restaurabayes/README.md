@@ -1,0 +1,114 @@
+# restaurabayes
+
+Librería de R para restaurar imágenes contaminadas con ruido mediante modelos bayesianos espaciales y MCMC. El modelo se elige según el tipo de imagen:
+
+| Imagen | Modelo | Algoritmo |
+|:--|:--|:--|
+| Binaria | Ising | Gibbs por tablero de ajedrez e intercambio aproximado para β |
+| Escala de grises | Campo gaussiano de Markov (GMRF) | Gibbs y Metropolis-Hastings para τ y λ |
+| RGB | GMRF multivariado | Gibbs, Metropolis-Hastings para λ y movimiento de escala (λ, Ω) |
+
+Empaqueta el código del caso de estudio de Melissa Chaves y Owen Ortiz (Estadística Bayesiana, UNAL). Las distribuciones condicionales están derivadas en [`teoria.tex`](../teoria.tex).
+
+## Instalación
+
+```r
+install.packages("remotes")
+remotes::install_github("owortizv-lgtm/BayesProject", subdir = "restaurabayes")
+```
+
+Funciona en Windows, macOS y Linux y no necesita compilador propio: todo el código es R. Requiere R ≥ 4.1 y `Matrix` ≥ 1.6-0. En Linux, el paquete `png` necesita la biblioteca del sistema `libpng-dev` (`sudo apt install libpng-dev` en Debian y Ubuntu).
+
+## Ejemplo
+
+```r
+library(restaurabayes)
+img <- leer_imagen(system.file("extdata", "horse_binaria.png", package = "restaurabayes"), tipo = "binaria")
+y   <- contaminar(img, nivel = 0.10, semilla = 2101)
+fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))  # corrida corta de prueba
+plot(fit, original = img)
+evaluar(fit, original = img)
+```
+
+Esta corrida tarda menos de un minuto y solo sirve para probar la instalación. Para obtener resultados interpretables empiece con `restaurar(y)`, que usa los valores del proyecto, y revise la convergencia con `print(fit)`.
+
+Otras dos imágenes de ejemplo vienen en el paquete: `camera_grises.png` (`tipo = "grises"`) y `astronaut_rgb.png` (`tipo = "rgb"`). Para restaurar una imagen propia que ya tiene ruido basta con `restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))`; `leer_imagen()` también acepta una URL. El costo crece con el número de píxeles, así que conviene reducir las imágenes grandes antes de leerlas.
+
+## Funciones
+
+| Función | Uso |
+|:--|:--|
+| `leer_imagen()`, `como_imagen()` | Leer un PNG (ruta o URL) o convertir una matriz |
+| `contaminar()` | Agregar ruido con una semilla declarada |
+| `restaurar()` | Ajustar el modelo; no recibe la imagen original |
+| `hiper_ising()`, `hiper_gmrf()`, `hiper_rgb()` | Hiperparámetros |
+| `control_mcmc()`, `valores_iniciales()` | Ejecución del MCMC e inicios de las cadenas |
+| `plot()`, `print()` | Imágenes, trazas, resumen posterior y convergencia |
+| `evaluar()` | Errores frente a la imagen original |
+| `as.array()` | Pasar una imagen a `png::writePNG()` |
+
+## Parámetros de ejecución (`control_mcmc()`)
+
+| Argumento | Significado | Ising | Grises | RGB |
+|:--|:--|:--|:--|:--|
+| `n_iter` | Iteraciones por cadena | 12 000 | 30 000 | 100 000 (el proyecto usó 300 000 con σ₀ = 0.20) |
+| `n_burn` | Calentamiento | 2 000 | 1 000 | 2 000 |
+| `n_thin` | Adelgazamiento de las cadenas guardadas | 1 | 1 | 1 |
+| `n_cadenas` | Número de cadenas | 3 | 3 | 3 |
+| `K` | Barridos del intercambio | 300 | no aplica | no aplica |
+| `paso_ini` | Pasos iniciales de las propuestas | 0.05 (β) | 0.5 (τ, λ) | 0.5 (λ, escala) |
+| `rango_acept` | Rango objetivo de aceptación | 0.20–0.40 | 0.25–0.45 | 0.25–0.50 |
+| `paralelo`, `n_nucleos` | Correr las cadenas a la vez | `FALSE` | `FALSE` | `FALSE` |
+
+Los valores por defecto no garantizan la convergencia. El proyecto usó como criterio un tamaño efectivo (ESS) de al menos 400 y una cota superior del R-hat menor que 1.05:
+
+- En grises con σ₀ = 0.05, 30 000 iteraciones dieron un ESS de 394.6 para σ², por debajo de 400.
+- En RGB con σ₀ = 0.20, 100 000 iteraciones no bastaron y se usaron 300 000.
+
+Si `print(fit)` dice que el criterio no se cumple, aumente `n_iter`. En Ising, el ESS y el R-hat no miden el sesgo del intercambio aproximado, que depende de `K`.
+
+Los pasos se calibran en lotes de 50 iteraciones de calentamiento, así que con `n_burn < 50` no hay calibración.
+
+## Hiperparámetros
+
+Los valores por defecto son los del proyecto.
+
+| Modelo | Previa | Argumentos y valores por defecto |
+|:--|:--|:--|
+| Ising | β ~ G(a_β, b_β) | `a_beta = 2`, `b_beta = 2` |
+| | ρ ~ Beta(a_ρ, b_ρ) truncada en (0, ½) | `a_rho = 1`, `b_rho = 1` |
+| Grises | σ² ~ IG(a_σ, b_σ) | `a_sigma = 1`, `b_sigma = 0.01` |
+| | μ ~ N(m_μ, s²_μ) | `m_mu = 0.5`, `s2_mu = 1` |
+| | τ ~ G(a_τ, b_τ) | `a_tau = 1`, `b_tau = 0.1` |
+| | λ ~ G(a_λ, b_λ) | `a_lambda = 1`, `b_lambda = 0.01` |
+| RGB | Σ ~ IW₃(ν_ε, S_ε) | `nu_sigma = 5`, `S_sigma = 0.005` (por I₃) |
+| | μ ~ N₃(m_μ, V_μ) | `m_mu = 0.5`, `V_mu = 1` (por I₃) |
+| | Ω ~ W₃(ν_Ω, S_Ω) | `nu_omega = 4`, `S_omega = 1` (por I₃) |
+| | λ ~ G(a_λ, b_λ) | `a_lambda = 1`, `b_lambda = 1e-4` |
+
+La imagen original no debe usarse para elegir hiperparámetros, `K`, iteraciones ni semillas.
+
+## Tiempos aproximados
+
+Estimados a partir de corridas de 40 a 300 iteraciones en una imagen de 128 × 128 y un equipo de 12 hilos:
+
+| Modelo | Segundos por iteración | Una cadena con los valores por defecto |
+|:--|:--|:--|
+| Ising (K = 300) | 0.27–0.34 | alrededor de 1 h |
+| Grises | 0.06–0.07 | de 30 a 40 min |
+| RGB | alrededor de 0.08 | de 2 h a 2 h 20 min (unas 7 h con 300 000 iteraciones) |
+
+En secuencial, las 3 cadenas tardan el triple. Con `paralelo = TRUE` y al menos 3 núcleos libres, las 3 tardan casi lo mismo que una. En Ising, el tiempo crece casi en proporción a `K`.
+
+## Reproducibilidad
+
+- La cadena c usa la semilla `semilla + c`. El resultado es idéntico en secuencial o en paralelo, con o sin barra de avance, y no depende del `RNGkind()` del usuario.
+- En la misma máquina, los resultados son idénticos a los de los scripts originales. Entre sistemas operativos pueden diferir en los últimos decimales.
+- En paralelo se muestra un contador de cadenas terminadas en lugar de la barra. En Windows ese contador no se ve dentro de RStudio ni de RGui, porque no muestran la salida de los procesos hijos.
+- Las pruebas de equivalencia necesitan los scripts originales del repositorio. Si el paquete se prueba fuera de él, hay que definir la variable de entorno `RESTAURABAYES_ORIG` con su ruta; si no se encuentran, esas pruebas se omiten.
+
+- En macOS, `paralelo = TRUE` usa procesos bifurcados (`fork`), que pueden ser inestables dentro de RStudio. Si falla, use la terminal o `paralelo = FALSE`.
+
+## Licencia
+
+MIT; ver [`LICENSE`](LICENSE). Las imágenes de ejemplo provienen de [`skimage.data`](https://scikit-image.org/docs/stable/api/skimage.data.html), redimensionadas a 128 × 128.

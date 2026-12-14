@@ -1,0 +1,5 @@
+^data-raw$
+^\.gitattributes$
+^.*\.Rproj$
+^\.Rproj\.user$
+^check$

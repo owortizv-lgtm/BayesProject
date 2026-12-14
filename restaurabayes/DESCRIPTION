@@ -1,0 +1,36 @@
+Package: restaurabayes
+Title: Restauración bayesiana de imágenes con campos de Markov
+Version: 0.1.0
+Authors@R: c(
+    person("Melissa", "Chaves Beltrán", role = "aut"),
+    person("Owen Deybis", "Ortiz Velasquez", role = c("aut", "cre"),
+           email = "correo-pendiente@example.com"))
+Description: Restaura imágenes contaminadas con ruido mediante modelos bayesianos
+    espaciales y MCMC. Incluye el modelo de Ising con algoritmo de intercambio
+    aproximado para imágenes binarias, un campo gaussiano de Markov para escala de
+    grises y un campo gaussiano de Markov multivariado para imágenes RGB. Permite
+    leer, visualizar y contaminar imágenes, elegir hiperparámetros y evaluar la
+    restauración. Todo el código es R, sin compilación.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Language: es
+URL: https://github.com/owortizv-lgtm/BayesProject
+BugReports: https://github.com/owortizv-lgtm/BayesProject/issues
+Depends:
+    R (>= 4.1)
+Imports:
+    cli,
+    coda,
+    graphics,
+    grDevices,
+    Matrix (>= 1.6-0),
+    methods,
+    parallel,
+    png,
+    stats,
+    utils
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
