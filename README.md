@@ -51,7 +51,15 @@ Los tres modelos también están disponibles como librería de R en [`restauraba
 
 ```r
 install.packages("remotes")
+options(timeout = 600)   # hasta 10 min de descarga; por defecto R la corta a los 60 s
 remotes::install_github("owortizv-lgtm/BayesProject", subdir = "restaurabayes")
+```
+
+Si la descarga se corta (`download from ... failed`), aumente el límite, por ejemplo `options(timeout = 3600)`. También puede descargar el repositorio desde el navegador (**Code → Download ZIP**), descomprimirlo e instalar desde esa carpeta:
+
+```r
+install.packages(c("cli", "coda", "Matrix", "png"))
+install.packages("restaurabayes", repos = NULL, type = "source")
 ```
 
 **Ejemplo de uso:**

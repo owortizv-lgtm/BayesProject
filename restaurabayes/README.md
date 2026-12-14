@@ -14,7 +14,15 @@ Empaqueta el código del caso de estudio de Melissa Chaves y Owen Ortiz (Estadí
 
 ```r
 install.packages("remotes")
+options(timeout = 600)   # hasta 10 min de descarga; por defecto R la corta a los 60 s
 remotes::install_github("owortizv-lgtm/BayesProject", subdir = "restaurabayes")
+```
+
+Si la descarga se corta (`download from ... failed`), aumente el límite, por ejemplo `options(timeout = 3600)`. También puede descargar el repositorio desde el navegador (**Code → Download ZIP**), descomprimirlo e instalar desde esa carpeta:
+
+```r
+install.packages(c("cli", "coda", "Matrix", "png"))
+install.packages("restaurabayes", repos = NULL, type = "source")
 ```
 
 Funciona en Windows, macOS y Linux y no necesita compilador propio: todo el código es R. Requiere R ≥ 4.1 y `Matrix` ≥ 1.6-0. En Linux, el paquete `png` necesita la biblioteca del sistema `libpng-dev` (`sudo apt install libpng-dev` en Debian y Ubuntu).
