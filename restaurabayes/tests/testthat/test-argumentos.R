@@ -130,3 +130,26 @@ test_that("se valida el tope de las semillas", {
      fit <- restaurar(y, semilla = tope - 3, control = control_corto(), progreso = FALSE)
      expect_identical(fit$config$seeds_mcmc[3], tope)
 })
+
+test_that("como_imagen() rechaza arreglos con 0 o con 5 canales", {
+     for (tipo in c("binaria", "grises", "rgb")) for (k in c(0, 5))
+          expect_error(como_imagen(array(rep(0:1, 32 * k), c(8, 8, k)), tipo), "entre 1 y 4 canales")
+})
+
+test_that("`x_ini` como factor da la misma corrida que como texto", {
+     for (m in c("gmrf", "rgb")) {
+          y <- observada16(m); ini <- valores_iniciales(m)
+          fac <- ini; fac$x_ini <- factor(fac$x_ini)
+          a <- restaurar(y, iniciales = ini, control = control_corto(), progreso = FALSE)
+          b <- restaurar(y, iniciales = fac, control = control_corto(), progreso = FALSE)
+          expect_identical(b$x_hat, a$x_hat)
+          expect_identical(b$cadenas, a$cadenas)
+     }
+})
+
+test_that("RGB con canales casi colineales: el mensaje lo dice", {
+     set.seed(1)
+     v <- matrix(runif(256), 16, 16)
+     x <- array(c(v, v, v + 1e-8 * runif(256)), c(16, 16, 3))
+     expect_error(restaurar(como_imagen(x, "rgb"), control = control_corto()), "casi exacta")
+})

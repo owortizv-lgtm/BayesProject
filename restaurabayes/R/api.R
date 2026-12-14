@@ -72,13 +72,14 @@ como_imagen <- function(x, tipo = c("binaria", "grises", "rgb")) {
      tipo <- match.arg(tipo)
      if (!is.numeric(x) || !length(dim(x)) %in% 2:3)
           error("`x` debe ser una matriz M x N o un arreglo M x N x canales.")
+     n_can <- if (length(dim(x)) == 3) dim(x)[3] else 1
+     if (!n_can %in% 1:4) error("La imagen debe tener entre 1 y 4 canales, y tiene ", n_can, ".")
      if (!all(is.finite(x))) error("La imagen tiene valores faltantes o no finitos.")
      if (tipo != "binaria" && (min(x) < -1 || max(x) > 2))
           warning("Las intensidades no parecen estar en [0, 1]: si la escala es 0-255, divida por 255.",
                   call. = FALSE)
      M <- dim(x)[1]; N <- dim(x)[2]
      if (M < 4 || N < 4) error("La imagen debe tener al menos 4 x 4 p\u00edxeles.")
-     n_can <- if (length(dim(x)) == 3) dim(x)[3] else 1
      if (n_can %in% c(2, 4)) {                          # el último canal es alfa
           if (any(x[, , n_can] != 1)) error("La imagen tiene transparencia: gu\u00e1rdela sin canal alfa.")
           n_can <- n_can - 1
@@ -497,8 +498,11 @@ validar_iniciales <- function(ini, modelo, n_cadenas) {
           error("En `iniciales`, los par\u00e1metros de escala deben ser mayores que 0 y `sd_x` no puede ser negativo.")
      if (modelo == "ising" && any(ini$rho_ini >= 0.5))
           error("En `iniciales`, `rho_ini` debe estar entre 0 y 1/2.")
-     if (modelo != "ising" && !all(ini$x_ini %in% c("y", "suavizado")))
-          error("En `iniciales`, `x_ini` debe ser \"y\" o \"suavizado\".")
+     if (modelo != "ising") {
+          ini$x_ini <- as.character(ini$x_ini)          # correr_cadena() compara con texto, no factor
+          if (!all(ini$x_ini %in% c("y", "suavizado")))
+               error("En `iniciales`, `x_ini` debe ser \"y\" o \"suavizado\".")
+     }
      ini
 }
 
@@ -684,7 +688,7 @@ restaurar_interno <- function(y, modelo, hiper, control, iniciales, semilla, pro
      iniciales <- validar_iniciales(iniciales, modelo, n_cad)
      if (modelo == "gmrf" && var(y$datos) == 0) error("La imagen es constante: no hay nada que restaurar.")
      if (modelo == "rgb" && rcond(cov(y$datos)) < 1e-12)
-          error("Los canales de la imagen son constantes o combinaci\u00f3n lineal exacta entre s\u00ed: ",
+          error("Los canales de la imagen son constantes o combinaci\u00f3n lineal exacta o casi exacta entre s\u00ed: ",
                 "si es una imagen gris guardada como RGB, use tipo = \"grises\".")
 
      n_nuc <- contar_nucleos(control)

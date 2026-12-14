@@ -1,6 +1,6 @@
 Package: restaurabayes
 Title: Restauración bayesiana de imágenes con campos de Markov
-Version: 0.1.1
+Version: 0.1.2
 Authors@R: c(
     person("Melissa", "Chaves Beltrán", role = "aut"),
     person("Owen Deybis", "Ortiz Velasquez", role = c("aut", "cre"),
