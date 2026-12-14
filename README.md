@@ -96,11 +96,29 @@ Este ejemplo tarda unos 5 minutos (menos con `paralelo = TRUE` dentro de `contro
 
 El total ya incluye el calentamiento. Como se corren 3 cadenas, la restauración del informe usa 3 × 10 000 = 30 000 iteraciones, y la del ejemplo, 3 × 800 = 2 400. El ejemplo no sirve para sacar conclusiones: `print(fit)` avisa que todavía no cumple el criterio de convergencia. Para usar los valores del informe basta con `restaurar(y)`.
 
-Para restaurar una imagen propia que ya tiene ruido:
+**Con su propia imagen:**
 
 ```r
-fit <- restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))
+library(restaurabayes)
+img <- leer_imagen(file.choose(), tipo = "rgb")    # abre una ventana para elegir el PNG; "binaria", "grises" o "rgb"
+plot(img)
+
+# Si la imagen está limpia: agregar ruido, restaurar y medir el error
+y   <- contaminar(img, nivel = 0.10, semilla = 123)
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit, original = img)
+evaluar(fit, original = img)
+
+# Si la imagen ya tiene ruido: restaurarla directamente (no hay original para evaluar)
+fit <- restaurar(img, control = control_mcmc(n_iter = 1000, n_burn = 200, paralelo = TRUE))
+plot(fit)
 ```
+
+- `file.choose()` necesita una sesión interactiva, como RStudio. En un script, escriba la ruta: `leer_imagen("C:/Users/usuario/Downloads/mi_imagen.png", tipo = "rgb")`. En Windows use `/` en lugar de `\`.
+- La imagen debe ser un PNG sin transparencia. Para otro formato, como JPG, ábrala en un editor y guárdela como PNG: cambiar la extensión no basta.
+- **Tamaño:** acepta cualquier tamaño desde 4 × 4 píxeles y no tiene que ser cuadrada, pero se recomienda usar imágenes pequeñas, de unos 128 × 128 (las del informe) a 150 × 150, porque el tiempo crece mucho: una de 256 × 256 tarda entre 4 y 7 veces más que una de 128 × 128, y una de 512 × 512, entre 17 y 60 veces más. Reduzca antes las imágenes grandes con un editor.
+- `system.file()` solo encuentra las imágenes que vienen dentro de la librería.
+- Estas iteraciones son para una prueba. Antes de sacar conclusiones, revise la convergencia con `print(fit)` y aumente `n_iter` si no se cumple.
 
 `restaurar(y)`, sin `control`, usa las iteraciones y los hiperparámetros del proyecto. En imágenes de 128 × 128, cada cadena tarda cerca de 1 h en Ising, de 30 a 40 min en grises y más de 2 h en RGB. Las demás opciones (hiperparámetros, cadenas, valores iniciales y ejecución en paralelo) están en el [README de la librería](restaurabayes/README.md).
 
