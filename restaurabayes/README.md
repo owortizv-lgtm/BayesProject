@@ -112,7 +112,7 @@ En secuencial, las 3 cadenas tardan el triple. Con `paralelo = TRUE` y al menos 
 
 - La cadena c usa la semilla `semilla + c`. El resultado es idéntico en secuencial o en paralelo, con o sin barra de avance, y no depende del `RNGkind()` del usuario.
 - En la misma máquina, los resultados son idénticos a los de los scripts originales. Entre sistemas operativos pueden diferir en los últimos decimales.
-- En paralelo se muestra un contador de cadenas terminadas en lugar de la barra. En Windows ese contador no se ve dentro de RStudio ni de RGui, porque no muestran la salida de los procesos hijos.
+- En paralelo, en Windows se muestra una sola barra con el porcentaje de cada cadena, y en Linux y macOS un contador de cadenas terminadas.
 - Las pruebas de equivalencia necesitan los scripts originales del repositorio. Si el paquete se prueba fuera de él, hay que definir la variable de entorno `RESTAURABAYES_ORIG` con su ruta; si no se encuentran, esas pruebas se omiten.
 
 - En macOS, `paralelo = TRUE` usa procesos bifurcados (`fork`), que pueden ser inestables dentro de RStudio. Si falla, use la terminal o `paralelo = FALSE`.
