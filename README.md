@@ -6,16 +6,6 @@ Se recupera una imagen limpia a partir de una versión contaminada con ruido, us
 ![R](https://img.shields.io/badge/R-4.6-276DC3?logo=r&logoColor=white)
 ![Estado](https://img.shields.io/badge/estado-final-brightgreen)
 
-## Informe
-
-<a href="informe/bayes%20-%20caso%20de%20estudio%20-%20melissa%20chaves%20-%20owen%20ortiz.pdf">
-  <img src="figuras/informe_portada.png" width="300" alt="Portada del informe (clic para abrir el PDF)">
-</a>
-
-[![Informe PDF](https://img.shields.io/badge/Informe-PDF-red?logo=adobeacrobatreader&logoColor=white)](informe/bayes%20-%20caso%20de%20estudio%20-%20melissa%20chaves%20-%20owen%20ortiz.pdf)
-
-Haz clic en la portada o en el botón para abrir el informe completo, de 63 páginas.
-
 ## Modelos
 
 | Imagen | Ruido | Modelo | Algoritmo |
@@ -201,7 +191,6 @@ Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 | 10 | `Rscript 41_sintetico_gmrf.R` | Prueba con datos sintéticos: se simula x desde el GMRF y se comprueba que el código recupera σ0 y que los IC quedan calibrados. Lee `output/incertidumbre.rds` (paso 9). | ≈ 1.3 h |
 | 11 | `Rscript 42_verificar_marginal_gmrf.R` | Verifica el MCMC de grises con la verosimilitud marginal (x integrado). | minutos |
 | 12 | `Rscript 43_verificar_marginal_rgb.R` y luego `Rscript 43_verificar_marginal_rgb.R niveles=sig20 salida=output/rgb_marginal_sig20_n300k.rds` | La misma verificación para el RGB. La segunda llamada corresponde a σ0 = 0.20, que tiene 300 000 iteraciones. | ≈ 8 min por escenario |
-| 13 | `RSTUDIO_PANDOC=<ruta de pandoc> Rscript -e 'rmarkdown::render("informe/informe.Rmd")'` | Genera el informe en PDF. Las tablas y cifras se leen de `output/*.rds`. | minutos |
 
 Notas:
 - **Pasos 6 a 8 de una vez:** `Rscript 30_ejecutar.R`, sin argumentos, los corre en ese orden.
@@ -215,7 +204,7 @@ Notas:
 
 - `teoria.tex`: derivación de las posteriores conjuntas y de las condicionales completas de los tres modelos.
 - `teoria_respuestas.tex`: respuestas conceptuales sobre Z(β), el algoritmo de intercambio, |Q| y |I_P + λL|.
-- `teoria_pdf.Rmd` → `teoria_pdf.pdf` (ambos documentos) y `teoria_respuesta.Rmd` → `teoria_respuesta.pdf` (solo las respuestas). Se renderizan igual que el informe.
+- `teoria_pdf.Rmd` → `teoria_pdf.pdf` (ambos documentos) y `teoria_respuesta.Rmd` → `teoria_respuesta.pdf` (solo las respuestas). Se generan con `RSTUDIO_PANDOC=<ruta de pandoc> Rscript -e 'rmarkdown::render("teoria_pdf.Rmd")'` (y lo mismo con el otro archivo).
 
 ## Semillas (declaradas de antemano, una sola realización del ruido por escenario)
 
@@ -258,8 +247,7 @@ BayesProject/
 ├── restaurabayes/                 librería de R con los tres modelos
 ├── teoria.tex, teoria_respuestas.tex
 ├── output/                    resultados .rds (se generan; no están en el repositorio)
-├── figuras/                   figuras del informe
-└── informe/                   informe.Rmd, tablas.R, referencias.bib y el PDF final
+└── figuras/                   figuras del informe
 ```
 
 ## Autores
