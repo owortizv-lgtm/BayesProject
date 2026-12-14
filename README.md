@@ -93,6 +93,49 @@ fit <- restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))
 
 `restaurar(y)`, sin `control`, usa las iteraciones y los hiperparámetros del proyecto. En imágenes de 128 × 128, cada cadena tarda cerca de 1 h en Ising, de 30 a 40 min en grises y más de 2 h en RGB. Las demás opciones (hiperparámetros, cadenas, valores iniciales y ejecución en paralelo) están en el [README de la librería](restaurabayes/README.md).
 
+### Reproducir los resultados del informe
+
+Hay dos formas:
+
+- **Con los scripts:** genera todas las tablas y figuras. Ver [Orden de ejecución](#orden-de-ejecución).
+- **Con la librería:** repite un escenario a la vez. Hay que usar la misma imagen, nivel de ruido, semillas, iteraciones e hiperparámetros.
+
+Ejemplo, desde la raíz del proyecto, para grises con σ0 = 0.10:
+
+```r
+library(restaurabayes)
+img <- leer_imagen("imagenes/camera_grises.png", tipo = "grises")
+y   <- contaminar(img, nivel = 0.10, semilla = 3101)        # semilla del ruido
+fit <- restaurar(y, semilla = 0,                            # cadenas con semillas 1, 2 y 3
+                 control = control_mcmc(paralelo = TRUE))   # las 3 cadenas a la vez
+print(fit)
+evaluar(fit, original = img)
+```
+
+Para los demás escenarios, cambie la imagen, el tipo, el nivel y la semilla del ruido. La última columna es el valor del informe que debe dar `evaluar()`:
+
+| Imagen | `tipo` | `nivel` | `semilla` del ruido | Cambio en `restaurar()` | Resultado del informe |
+|:--|:--|:--|:--|:--|:--|
+| `horse_binaria.png` | `"binaria"` | 0.05 | 2051 | ninguno | 98.63 % recuperado |
+| | | 0.10 | 2101 | `iniciales = ini` | 98.35 % recuperado |
+| | | 0.20 | 2201 | `iniciales = ini` | 97.64 % recuperado |
+| `camera_grises.png` | `"grises"` | 0.05 | 3051 | ninguno | MSE 0.002318, SNR 21.63 dB |
+| | | 0.10 | 3101 | ninguno | MSE 0.004698, SNR 18.56 dB |
+| | | 0.20 | 3201 | ninguno | MSE 0.006034, SNR 17.47 dB |
+| `astronaut_rgb.png` | `"rgb"` | 0.05 | 4051 | ninguno | MSE 0.001582, SNR 22.78 dB |
+| | | 0.10 | 4101 | ninguno | MSE 0.004313, SNR 18.43 dB |
+| | | 0.20 | 4201 | `n_iter = 300000` en `control_mcmc()` | MSE 0.012954, SNR 13.65 dB |
+
+En RGB, el MSE y la SNR son los globales de los tres canales. En Ising con ρ0 = 0.10 y 0.20, la cadena 1 del informe empezó en ρ = 0.05, mientras que la librería empieza en 0.06. Para usar el mismo inicio:
+
+```r
+ini <- valores_iniciales("ising")
+ini$rho_ini[1] <- 0.05
+fit <- restaurar(y, iniciales = ini, control = control_mcmc(paralelo = TRUE))
+```
+
+En la misma máquina los resultados son idénticos: se comprobó con la corrida completa del ejemplo (grises, σ0 = 0.10; unos 35 minutos) y con corridas cortas de los tres modelos. Entre sistemas operativos pueden cambiar los últimos decimales, y en corridas muy largas esa diferencia puede separar las cadenas; aun así, si convergen, la restauración es casi la misma.
+
 ## Requisitos
 
 - **R ≥ 4.6** con los paquetes `Matrix`, `coda` y `png`. `parallel` viene incluido en R.
