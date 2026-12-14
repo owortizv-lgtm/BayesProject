@@ -1,0 +1,192 @@
+% =====================================================================
+% Sección: uso de la librería restaurabayes (versión 0.1.1)
+%
+% En Overleaf: subir este archivo y libreria_ejemplo.png a la misma carpeta.
+%   - Compila solo, como documento independiente (pdfLaTeX).
+%   - Para incluirlo en otro documento:  \input{seccion_libreria.tex}
+%     Ese documento debe cargar: amsmath, graphicx, booktabs, float y
+%     babel en español.
+% Si se incluye en otro documento, agregar a su bibliografía las tres
+% referencias que aparecen al final de este archivo.
+% =====================================================================
+
+% Preámbulo: solo se usa al compilar este archivo solo
+\newif\iflibsola
+\ifdefined\thesection\libsolafalse\else\libsolatrue\fi
+\iflibsola
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{amsmath,graphicx,booktabs,float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\begin{document}
+\fi
+
+% El español de babel usa " como abreviatura; aquí se desactiva para poder escribir
+% comillas en el código, y se reactiva al final de la sección.
+\chardef\libcomillas=\catcode`\"
+\catcode`\"=12
+
+%======================================================================
+\section{Uso de la librería \texttt{restaurabayes}}\label{sec:libreria}
+%======================================================================
+
+Los tres modelos de este trabajo se reunieron en \texttt{restaurabayes}, una librería de \texttt{R} que permite restaurar una imagen con pocas instrucciones. Lee la imagen, le agrega ruido si se pide, ajusta por MCMC el modelo que le corresponde y entrega la imagen restaurada con su incertidumbre y sus diagnósticos de convergencia.
+
+\subsection{Instalación}
+
+Se instala una sola vez, desde el repositorio del proyecto en GitHub. Funciona en Windows, macOS y Linux, y no necesita compilador.
+
+\begin{small}
+\begin{verbatim}
+install.packages("remotes")
+options(timeout = 600)      # permite hasta 10 minutos de descarga
+remotes::install_github("owortizv-lgtm/BayesProject",
+                        subdir = "restaurabayes")
+\end{verbatim}
+\end{small}
+
+\subsection{Ejemplo completo}
+
+El siguiente código restaura la silueta de un caballo incluida en la librería. Se puede copiar y ejecutar tal como aparece:
+
+\begin{small}
+\begin{verbatim}
+library(restaurabayes)
+
+# 1. Leer la imagen original
+ruta <- system.file("extdata", "horse_binaria.png", package = "restaurabayes")
+img  <- leer_imagen(ruta, tipo = "binaria")
+
+# 2. Agregar ruido: cada píxel cambia de estado con probabilidad 0.10
+y <- contaminar(img, nivel = 0.10, semilla = 2101)
+
+# 3. Restaurar, con 3 cadenas a la vez
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200,
+                                           K = 100, paralelo = TRUE))
+
+# 4. Revisar la convergencia, ver el resultado y medir el error
+print(fit)
+plot(fit, original = img)
+evaluar(fit, original = img)
+\end{verbatim}
+\end{small}
+
+La corrida tardó unos 2 minutos en un computador de 12 hilos. El 98.5\,\% de los píxeles de la imagen restaurada coincide con la original, frente al 90.0\,\% de la contaminada (Figura~\ref{fig:lib_ejemplo}). Es un ejemplo de uso: con tan pocas iteraciones, \texttt{print(fit)} advierte que las cadenas aún no cumplen el criterio de convergencia.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{libreria_ejemplo.png}
+\caption{Resultado de \texttt{plot(fit, original = img)}. En el último panel, los tonos grises señalan los píxeles con mayor incertidumbre.}\label{fig:lib_ejemplo}
+\end{figure}
+
+\subsection{Cómo se usa cada función}
+
+\paragraph{1. Leer la imagen: \texttt{leer\_imagen(ruta, tipo)}.}
+El argumento \texttt{tipo} determina el modelo: \texttt{"binaria"} usa el de Ising; \texttt{"grises"}, el campo gaussiano de Markov (GMRF); y \texttt{"rgb"}, el GMRF multivariado. Para usar una imagen propia, lo más sencillo es elegirla en una ventana:
+
+\begin{small}
+\begin{verbatim}
+img <- leer_imagen(file.choose(), tipo = "rgb")
+\end{verbatim}
+\end{small}
+
+La imagen debe ser un PNG sin transparencia. Se acepta cualquier tamaño desde $4\times4$ píxeles, pero se recomienda de $128\times128$ a $150\times150$, porque el tiempo crece con rapidez: una imagen de $256\times256$ tarda entre 4 y 7 veces más que una de $128\times128$.
+
+\paragraph{2. Agregar ruido: \texttt{contaminar(img, nivel, semilla)}.}
+En imágenes binarias, \texttt{nivel} es $\rho_0$, la probabilidad de que un píxel cambie de estado; en grises y RGB es $\sigma_0$, la desviación estándar del ruido gaussiano. La \texttt{semilla} permite repetir exactamente el mismo ruido. Si la imagen ya tiene ruido, este paso se omite y se restaura directamente con \texttt{restaurar(img)}.
+
+\paragraph{3. Restaurar: \texttt{restaurar(y)}.}
+Elige el modelo según el tipo de imagen y estima también el nivel de ruido. Nunca recibe la imagen original. Sin más argumentos usa la configuración de este trabajo (Tabla~\ref{tab:lib_control}), que puede tardar horas. Cada cadena $c$ usa la semilla $\texttt{semilla}+c$; por defecto son 1, 2 y 3.
+
+\begin{table}[H]
+\centering
+\caption{Opciones principales de \texttt{control\_mcmc()} y valores por defecto.}\label{tab:lib_control}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Opción & Significado & Ising & Grises & RGB \\
+\midrule
+\texttt{n\_iter} & Iteraciones totales por cadena & 12\,000 & 30\,000 & 100\,000 \\
+\texttt{n\_burn} & Calentamiento, que se descarta & 2\,000 & 1\,000 & 2\,000 \\
+\texttt{n\_cadenas} & Número de cadenas & 3 & 3 & 3 \\
+\texttt{K} & Barridos de la imagen auxiliar & 300 & -- & -- \\
+\texttt{paralelo} & Correr las cadenas a la vez & \texttt{FALSE} & \texttt{FALSE} & \texttt{FALSE} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El total incluye el calentamiento: en Ising se hacen 12\,000 iteraciones por cadena, se descartan 2\,000 y se usan 10\,000, es decir, 30\,000 entre las tres cadenas. El valor $K$ solo interviene en el modelo de Ising: es el número de barridos de Gibbs con que se simula la imagen auxiliar del algoritmo de intercambio, que permite actualizar $\beta$ sin calcular $Z(\beta)$ (Murray et al., 2006; Liang, 2010). Un $K$ mayor reduce el sesgo de esa aproximación, pero aumenta el tiempo casi en la misma proporción.
+
+\paragraph{4. Revisar el resultado: \texttt{print(fit)} y \texttt{plot(fit)}.}
+\texttt{print()} resume la distribución posterior de los parámetros y comprueba el criterio de convergencia: tamaño efectivo de muestra de al menos 400 y cota superior del $\hat R$ (Gelman y Rubin, 1992) menor que 1.05. Si no se cumple, hay que aumentar \texttt{n\_iter} antes de interpretar los resultados. \texttt{plot()} muestra la imagen observada, la restaurada y su incertidumbre; con \texttt{que = "trazas"} dibuja las trazas de las cadenas. Los valores se obtienen del objeto \texttt{fit}: por ejemplo, \texttt{fit\$x\_hat} contiene los píxeles restaurados; \texttt{fit\$pi}, la probabilidad posterior de negro en Ising; y \texttt{fit\$sd\_post}, la desviación estándar posterior en grises y RGB.
+
+\paragraph{5. Medir el error: \texttt{evaluar(fit, original)}.}
+Solo se puede usar si se conoce la imagen original. En Ising devuelve la proporción de píxeles recuperados; en grises y RGB, el error cuadrático medio (MSE) y la relación señal-ruido (SNR). En todos los casos incluye el valor de la imagen contaminada como referencia.
+
+\subsection{Cambiar los hiperparámetros}
+
+Los valores por defecto son los de este trabajo (Tabla~\ref{tab:lib_hiper}). Basta con nombrar los que se quieran cambiar; los demás se conservan:
+
+\begin{small}
+\begin{verbatim}
+fit <- restaurar(y, hiper = hiper_gmrf(a_lambda = 2, b_lambda = 0.02))
+\end{verbatim}
+\end{small}
+
+\begin{table}[H]
+\centering
+\caption{Previas y valores por defecto. La Gamma se expresa con forma y tasa.}\label{tab:lib_hiper}
+\small
+\begin{tabular}{lll}
+\toprule
+Función & Previas por defecto & Argumentos \\
+\midrule
+\texttt{hiper\_ising()} & $\beta\sim\mathsf{G}(2,\,2)$ & \texttt{a\_beta}, \texttt{b\_beta} \\
+ & $\rho\sim\mathsf{Beta}(1,\,1)$ en $(0,\tfrac12)$ & \texttt{a\_rho}, \texttt{b\_rho} \\
+\midrule
+\texttt{hiper\_gmrf()} & $\sigma^2\sim\mathsf{IG}(1,\,0.01)$ & \texttt{a\_sigma}, \texttt{b\_sigma} \\
+ & $\mu\sim\mathsf{N}(0.5,\,1)$ & \texttt{m\_mu}, \texttt{s2\_mu} \\
+ & $\tau\sim\mathsf{G}(1,\,0.1)$ & \texttt{a\_tau}, \texttt{b\_tau} \\
+ & $\lambda\sim\mathsf{G}(1,\,0.01)$ & \texttt{a\_lambda}, \texttt{b\_lambda} \\
+\midrule
+\texttt{hiper\_rgb()} & $\boldsymbol{\Sigma}\sim\mathsf{IW}_3(5,\,0.005\,\mathbf{I}_3)$ & \texttt{nu\_sigma}, \texttt{S\_sigma} \\
+ & $\boldsymbol{\mu}\sim\mathsf{N}_3(0.5\cdot\boldsymbol{1}_3,\,\mathbf{I}_3)$ & \texttt{m\_mu}, \texttt{V\_mu} \\
+ & $\boldsymbol{\Omega}\sim\mathsf{W}_3(4,\,\mathbf{I}_3)$ & \texttt{nu\_omega}, \texttt{S\_omega} \\
+ & $\lambda\sim\mathsf{G}(1,\,10^{-4})$ & \texttt{a\_lambda}, \texttt{b\_lambda} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los hiperparámetros, las iteraciones y las semillas no deben elegirse según el resultado de \texttt{evaluar()}, porque eso equivaldría a usar la imagen original en la restauración.
+
+\subsection{Reproducibilidad y limitaciones}
+
+\begin{itemize}
+\item \textbf{Mismas semillas, mismos resultados.} En una misma máquina, repetir la corrida con la misma configuración da resultados idénticos, con o sin \texttt{paralelo}. Entre sistemas operativos pueden variar los últimos decimales.
+\item \textbf{Equivalencia con el código del proyecto.} En imágenes pequeñas, las cadenas de la librería son idénticas a las de los scripts originales en los tres modelos. También coincidió exactamente la corrida completa de grises con $\sigma_0=0.10$.
+\item \textbf{Convergencia.} Los valores por defecto no la garantizan. En RGB con $\sigma_0=0.20$, por ejemplo, hicieron falta 300\,000 iteraciones.
+\item \textbf{Tipo de ruido.} Solo considera cambios de estado independientes en imágenes binarias y ruido gaussiano aditivo en grises y RGB. No corrige otros daños, como el desenfoque.
+\end{itemize}
+
+Cada función tiene una página de ayuda en español, que se abre, por ejemplo, con \texttt{?restaurar}.
+
+\catcode`\"=\libcomillas
+
+% Referencias y cierre: solo al compilar este archivo solo
+\iflibsola
+\section*{Referencias}
+\begin{small}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+Gelman, A. y Rubin, D. B. (1992). Inference from iterative simulation using multiple sequences. \emph{Statistical Science}, 7(4), 457--472.
+
+Liang, F. (2010). A double Metropolis--Hastings sampler for spatial models with intractable normalizing constants. \emph{Journal of Statistical Computation and Simulation}, 80(9), 1007--1022.
+
+Murray, I., Ghahramani, Z. y MacKay, D. J. C. (2006). MCMC for doubly-intractable distributions. En \emph{Proceedings of the 22nd Conference on Uncertainty in Artificial Intelligence} (pp. 359--366).
+\end{small}
+\end{document}
+\fi
