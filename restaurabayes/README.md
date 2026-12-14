@@ -33,12 +33,25 @@ Funciona en Windows, macOS y Linux y no necesita compilador propio: todo el cód
 library(restaurabayes)
 img <- leer_imagen(system.file("extdata", "horse_binaria.png", package = "restaurabayes"), tipo = "binaria")
 y   <- contaminar(img, nivel = 0.10, semilla = 2101)
-fit <- restaurar(y, control = control_mcmc(n_iter = 200, n_burn = 100, K = 20))  # corrida corta de prueba
+fit <- restaurar(y, control = control_mcmc(n_iter = 1000, n_burn = 200, K = 100))  # menos iteraciones que el informe
 plot(fit, original = img)
 evaluar(fit, original = img)
 ```
 
-Esta corrida tarda menos de un minuto y solo sirve para probar la instalación. Para obtener resultados interpretables empiece con `restaurar(y)`, que usa los valores del proyecto, y revise la convergencia con `print(fit)`.
+Este ejemplo tarda unos 5 minutos (menos con `paralelo = TRUE` dentro de `control_mcmc()`). El 98.5 % de los píxeles de la imagen restaurada coincide con la original, frente al 90.0 % de la contaminada.
+
+**El ejemplo usa menos iteraciones que el informe**, para que sea rápido:
+
+| Por cadena | Ejemplo | Informe (Ising) |
+|:--|:--|:--|
+| Iteraciones totales (`n_iter`) | 1 000 | 12 000 |
+| Calentamiento, se descartan (`n_burn`) | 200 | 2 000 |
+| Iteraciones usadas para restaurar (`n_iter - n_burn`) | 800 | 10 000 |
+| Barridos de la imagen auxiliar en cada iteración (`K`) | 100 | 300 |
+
+El total ya incluye el calentamiento. Como se corren 3 cadenas, la restauración del informe usa 3 × 10 000 = 30 000 iteraciones, y la del ejemplo, 3 × 800 = 2 400. El ejemplo no sirve para sacar conclusiones: `print(fit)` avisa que todavía no cumple el criterio de convergencia. Para usar los valores del informe basta con `restaurar(y)`; revise después la convergencia con `print(fit)`. Los valores de grises y RGB están en [Parámetros de ejecución](#parámetros-de-ejecución-control_mcmc).
+
+Para probar solo que la instalación funciona, bastan unos segundos con `control_mcmc(n_iter = 200, n_burn = 100, K = 20)`.
 
 Otras dos imágenes de ejemplo vienen en el paquete: `camera_grises.png` (`tipo = "grises"`) y `astronaut_rgb.png` (`tipo = "rgb"`). Para restaurar una imagen propia que ya tiene ruido basta con `restaurar(leer_imagen("mi_imagen.png", tipo = "grises"))`; `leer_imagen()` también acepta una URL. El costo crece con el número de píxeles, así que conviene reducir las imágenes grandes antes de leerlas.
 
