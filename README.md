@@ -175,7 +175,7 @@ En la misma máquina los resultados son idénticos: se comprobó con la corrida 
 
 ## Orden de ejecución
 
-Todos los comandos se corren **desde la raíz del proyecto**. Los resultados se guardan en `output/*.rds` y las figuras en `figuras/`. `output/` no está en el repositorio, así que hay que generarlo.
+Todos los comandos se corren **desde la raíz del proyecto**. Los resultados se guardan en `output/*.rds` y las figuras en `figuras/`. `output/` no está en el repositorio porque pesa demasiado para GitHub: se puede generar con los pasos de abajo o [descargar de Google Drive](https://drive.google.com/drive/folders/1jy6uEeOwYym-GiG3Hrq264joEfhpXPS7?usp=drive_link) y copiar en la raíz del proyecto, para no repetir las corridas de varias horas.
 
 Los scripts están numerados en orden de ejecución; la decena indica la etapa:
 
@@ -256,7 +256,7 @@ BayesProject/
 │   ── librería ──
 ├── restaurabayes/                 librería de R con los tres modelos
 ├── teoria.tex, teoria_respuestas.tex
-├── output/                    resultados .rds (se generan; no están en el repositorio)
+├── output/                    resultados .rds (se generan o se descargan de Drive)
 ├── figuras/                   figuras del informe
 └── informe/                   informe final en PDF
 ```
