@@ -18,18 +18,18 @@ hiper_rgb(
 \arguments{
 \item{nu_sigma, S_sigma}{Grados de libertad (mayores que 2) y matriz de escala de la Wishart
 Inversa de Sigma, la covarianza del ruido entre canales. Por defecto, 5 y \verb{0.005 I_3}. Ver
-\emph{Condicional completa de Sigma}.}
+la condicional de Sigma en el apéndice C del informe.}
 
 \item{m_mu, V_mu}{Media (vector de 3, o un número para los tres canales) y covarianza de la
 Normal de mu, las intensidades de referencia. Por defecto, 0.5 en cada canal e \code{I_3}.
-Ver \emph{Condicional completa de mu}.}
+Ver la condicional de mu en el apéndice C del informe.}
 
 \item{nu_omega, S_omega}{Grados de libertad (mayores que 2) y matriz de escala de la Wishart
-de Omega, la precisión entre canales. Por defecto, 4 e \code{I_3}. Ver \emph{Condicional completa de
-Omega}.}
+de Omega, la precisión entre canales. Por defecto, 4 e \code{I_3}. Ver la condicional de
+Omega en el apéndice C del informe.}
 
 \item{a_lambda, b_lambda}{Forma y tasa de la Gamma de lambda, la suavidad espacial relativa a
-Omega. Por defecto, 1 y 1e-4. Ver \emph{Condicional completa de lambda}.
+Omega. Por defecto, 1 y 1e-4. Ver la condicional de lambda en el apéndice C del informe.
 
 Cada matriz puede darse como matriz 3 x 3 simétrica definida positiva o como un número
 \code{s}, que equivale a \verb{s I_3}.}
@@ -39,8 +39,8 @@ Un objeto \code{hiper_rb} para el argumento \code{hiper} de \code{\link[=restaur
 }
 \description{
 Previas \code{Sigma ~ IW_3(nu_sigma, S_sigma)}, \code{mu ~ N_3(m_mu, V_mu)},
-\code{Omega ~ W_3(nu_omega, S_omega)} y \code{lambda ~ G(a_lambda, b_lambda)} (\code{teoria.tex}, sección
-\emph{Imagen RGB: modelo gaussiano multivariado}). Los valores por defecto son los del proyecto.
+\code{Omega ~ W_3(nu_omega, S_omega)} y \code{lambda ~ G(a_lambda, b_lambda)} (informe, sección 7.1
+y apéndice C). Los valores por defecto son los del proyecto.
 }
 \details{
 Parametrización: la media de \code{W_3(nu, S)} es \verb{nu S} y la de \code{IW_3(nu, S)} es

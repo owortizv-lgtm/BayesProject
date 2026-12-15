@@ -8,7 +8,7 @@ Librería de R para restaurar imágenes contaminadas con ruido mediante modelos 
 | Escala de grises | Campo gaussiano de Markov (GMRF) | Gibbs y Metropolis-Hastings para τ y λ |
 | RGB | GMRF multivariado | Gibbs, Metropolis-Hastings para λ y movimiento de escala (λ, Ω) |
 
-Empaqueta el código del caso de estudio de Melissa Chaves y Owen Ortiz (Estadística Bayesiana, UNAL). Las distribuciones condicionales están derivadas en [`teoria.tex`](../teoria.tex).
+Empaqueta el código del caso de estudio de Melissa Chaves y Owen Ortiz (Estadística Bayesiana, UNAL). Las distribuciones condicionales están derivadas en los apéndices A a D del [informe final](../informe/bayes%20-%20caso%20de%20estudio%20-%20melissa%20chaves%20-%20owen%20ortiz.pdf).
 
 ## Instalación
 

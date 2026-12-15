@@ -4,9 +4,9 @@
 #' [leer_imagen()], [contaminar()] (opcional, para simulaciones), [restaurar()] y
 #' [evaluar()].
 #'
-#' Las secciones citadas como `teoria.tex` corresponden al documento del repositorio
-#' <https://github.com/owortizv-lgtm/BayesProject> donde se derivan las distribuciones
-#' condicionales completas.
+#' Las secciones y los apéndices citados corresponden al informe final del caso de estudio,
+#' en la carpeta `informe/` del repositorio <https://github.com/owortizv-lgtm/BayesProject>,
+#' donde se derivan las distribuciones condicionales completas.
 #'
 #' @references
 #' Besag, J. (1974). Spatial interaction and the statistical analysis of lattice systems.

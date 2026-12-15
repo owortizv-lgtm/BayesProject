@@ -66,7 +66,7 @@ vec_a_img <- function(x, M, N) matrix(x, M, N)
 
 # RGB: arreglo M x N x 3 -> matriz P x 3 (columnas R, G, B)
 # Orden: as.vector(rgb_a_mat(img)) apila por canal (R, G, B), lo que
-# corresponde a la precisión. teoria.tex
+# corresponde a la precisión Omega %x% (I_P + lambda L) (informe, sección 4.1).
 rgb_a_mat <- function(img) {
      stopifnot("rgb_a_mat requiere un arreglo M x N x 3 (sin canal alfa)" =
                     length(dim(img)) == 3 && dim(img)[3] == 3)

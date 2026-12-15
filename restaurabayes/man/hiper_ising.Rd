@@ -8,19 +8,19 @@ hiper_ising(a_beta = 2, b_beta = 2, a_rho = 1, b_rho = 1)
 }
 \arguments{
 \item{a_beta, b_beta}{Forma y tasa de la Gamma de beta, la dependencia espacial (valores
-grandes favorecen vecinos iguales). Por defecto, 2 y 2. Ver \emph{Condicional completa de
-beta}.}
+grandes favorecen vecinos iguales). Por defecto, 2 y 2. Ver la condicional de beta en el
+apéndice A del informe.}
 
 \item{a_rho, b_rho}{Parámetros de la Beta truncada de rho, la probabilidad de que el ruido
-cambie un píxel. Por defecto, 1 y 1 (uniforme en (0, 1/2)). Ver \emph{Condicional completa
-de rho}.}
+cambie un píxel. Por defecto, 1 y 1 (uniforme en (0, 1/2)). Ver la condicional de
+rho en el apéndice A del informe.}
 }
 \value{
 Un objeto \code{hiper_rb} para el argumento \code{hiper} de \code{\link[=restaurar]{restaurar()}}.
 }
 \description{
 Previas \code{beta ~ G(a_beta, b_beta)} y \code{rho ~ Beta(a_rho, b_rho)} truncada en (0, 1/2)
-(\code{teoria.tex}, sección \emph{Imagen binaria: modelo de Ising}). Los valores por defecto son los
+(informe, sección 5.1 y apéndice A). Los valores por defecto son los
 del proyecto.
 }
 \examples{

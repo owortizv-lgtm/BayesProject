@@ -13,7 +13,7 @@ GitHub, la del botón \emph{Raw}).}
 \item{tipo}{Tipo de imagen, que determina el modelo:
 \itemize{
 \item \code{"binaria"} (por defecto): solo valores 0 y 1. El negro (0) se codifica como +1 y el
-blanco (1) como -1 (\code{teoria.tex}, sección \emph{Imagen binaria: modelo de Ising}).
+blanco (1) como -1 (informe, sección 4.3).
 \item \code{"grises"}: intensidades en [0, 1].
 \item \code{"rgb"}: tres canales con intensidades en [0, 1].
 }}

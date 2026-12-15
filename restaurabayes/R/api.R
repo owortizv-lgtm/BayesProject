@@ -17,7 +17,7 @@ nueva_imagen <- function(datos, tipo, M, N, nivel = NULL, semilla = NULL)
 #'   GitHub, la del botón *Raw*).
 #' @param tipo Tipo de imagen, que determina el modelo:
 #'   * `"binaria"` (por defecto): solo valores 0 y 1. El negro (0) se codifica como +1 y el
-#'     blanco (1) como -1 (`teoria.tex`, sección *Imagen binaria: modelo de Ising*).
+#'     blanco (1) como -1 (informe, sección 4.3).
 #'   * `"grises"`: intensidades en \[0, 1\].
 #'   * `"rgb"`: tres canales con intensidades en \[0, 1\].
 #' @return Un objeto `imagen_rb`: una lista con `datos` (vector de longitud P = M x N, o
@@ -171,7 +171,7 @@ dibujar <- function(arr, main) {
 #' @param nivel Nivel de ruido. En imágenes binarias es rho_0, la probabilidad de que un
 #'   píxel cambie de estado, en (0, 1/2). En grises y RGB es sigma_0, la desviación estándar
 #'   del ruido gaussiano (en RGB, independiente por canal). Por defecto, 0.10. El proyecto
-#'   usó 0.05, 0.10 y 0.20. Ver el inicio de cada modelo en `teoria.tex`.
+#'   usó 0.05, 0.10 y 0.20. Ver el mecanismo de contaminación en el informe, sección 4.3.
 #' @param semilla Entero que fija el ruido. No tiene valor por defecto: hay que declararla
 #'   de antemano y no probar varias. Conviene que no coincida con las semillas de las cadenas
 #'   (1, 2 y 3 por defecto); [restaurar()] avisa si ocurre. El proyecto usó, para 0.05, 0.10 y 0.20, las semillas
@@ -205,15 +205,15 @@ contaminar <- function(img, nivel = 0.10, semilla) {
 #' Hiperparámetros del modelo de Ising
 #'
 #' Previas `beta ~ G(a_beta, b_beta)` y `rho ~ Beta(a_rho, b_rho)` truncada en (0, 1/2)
-#' (`teoria.tex`, sección *Imagen binaria: modelo de Ising*). Los valores por defecto son los
+#' (informe, sección 5.1 y apéndice A). Los valores por defecto son los
 #' del proyecto.
 #'
 #' @param a_beta,b_beta Forma y tasa de la Gamma de beta, la dependencia espacial (valores
-#'   grandes favorecen vecinos iguales). Por defecto, 2 y 2. Ver *Condicional completa de
-#'   beta*.
+#'   grandes favorecen vecinos iguales). Por defecto, 2 y 2. Ver la condicional de beta en el
+#'   apéndice A del informe.
 #' @param a_rho,b_rho Parámetros de la Beta truncada de rho, la probabilidad de que el ruido
-#'   cambie un píxel. Por defecto, 1 y 1 (uniforme en (0, 1/2)). Ver *Condicional completa
-#'   de rho*.
+#'   cambie un píxel. Por defecto, 1 y 1 (uniforme en (0, 1/2)). Ver la condicional de
+#'   rho en el apéndice A del informe.
 #' @return Un objeto `hiper_rb` para el argumento `hiper` de [restaurar()].
 #' @references
 #' Besag, J. (1974). Spatial interaction and the statistical analysis of lattice systems.
@@ -231,17 +231,18 @@ hiper_ising <- function(a_beta = 2, b_beta = 2, a_rho = 1, b_rho = 1) {
 #' Hiperparámetros del GMRF en escala de grises
 #'
 #' Previas `sigma2 ~ IG(a_sigma, b_sigma)`, `mu ~ N(m_mu, s2_mu)`, `tau ~ G(a_tau, b_tau)` y
-#' `lambda ~ G(a_lambda, b_lambda)` (`teoria.tex`, sección *Escala de grises: modelo gaussiano
-#' espacial*). Los valores por defecto son los del proyecto.
+#' `lambda ~ G(a_lambda, b_lambda)` (informe, sección 6.1 y apéndice B). Los valores por
+#' defecto son los del proyecto.
 #'
 #' @param a_sigma,b_sigma Forma y escala de la Gamma Inversa de sigma2, la varianza del
-#'   ruido. Por defecto, 1 y 0.01. Ver *Condicional completa de sigma^2*.
+#'   ruido. Por defecto, 1 y 0.01. Ver la condicional de sigma^2 en el apéndice B del
+#'   informe.
 #' @param m_mu,s2_mu Media y varianza de la Normal de mu, la intensidad de referencia. Por
-#'   defecto, 0.5 y 1. Ver *Condicional completa de mu*.
+#'   defecto, 0.5 y 1. Ver la condicional de mu en el apéndice B del informe.
 #' @param a_tau,b_tau Forma y tasa de la Gamma de tau, la concentración alrededor de mu. Por
-#'   defecto, 1 y 0.1. Ver *Condicional completa de tau*.
+#'   defecto, 1 y 0.1. Ver la condicional de tau en el apéndice B del informe.
 #' @param a_lambda,b_lambda Forma y tasa de la Gamma de lambda, la suavidad espacial. Por
-#'   defecto, 1 y 0.01. Ver *Condicional completa de lambda*.
+#'   defecto, 1 y 0.01. Ver la condicional de lambda en el apéndice B del informe.
 #' @return Un objeto `hiper_rb` para el argumento `hiper` de [restaurar()].
 #' @references
 #' Rue, H. y Held, L. (2005). *Gaussian Markov random fields: Theory and applications*.
@@ -263,23 +264,23 @@ hiper_gmrf <- function(a_sigma = 1, b_sigma = 0.01, m_mu = 0.5, s2_mu = 1,
 #' Hiperparámetros del GMRF multivariado (RGB)
 #'
 #' Previas `Sigma ~ IW_3(nu_sigma, S_sigma)`, `mu ~ N_3(m_mu, V_mu)`,
-#' `Omega ~ W_3(nu_omega, S_omega)` y `lambda ~ G(a_lambda, b_lambda)` (`teoria.tex`, sección
-#' *Imagen RGB: modelo gaussiano multivariado*). Los valores por defecto son los del proyecto.
+#' `Omega ~ W_3(nu_omega, S_omega)` y `lambda ~ G(a_lambda, b_lambda)` (informe, sección 7.1
+#' y apéndice C). Los valores por defecto son los del proyecto.
 #'
 #' Parametrización: la media de `W_3(nu, S)` es `nu S` y la de `IW_3(nu, S)` es
 #' `S / (nu - 4)` si `nu > 4`.
 #'
 #' @param nu_sigma,S_sigma Grados de libertad (mayores que 2) y matriz de escala de la Wishart
 #'   Inversa de Sigma, la covarianza del ruido entre canales. Por defecto, 5 y `0.005 I_3`. Ver
-#'   *Condicional completa de Sigma*.
+#'   la condicional de Sigma en el apéndice C del informe.
 #' @param m_mu,V_mu Media (vector de 3, o un número para los tres canales) y covarianza de la
 #'   Normal de mu, las intensidades de referencia. Por defecto, 0.5 en cada canal e `I_3`.
-#'   Ver *Condicional completa de mu*.
+#'   Ver la condicional de mu en el apéndice C del informe.
 #' @param nu_omega,S_omega Grados de libertad (mayores que 2) y matriz de escala de la Wishart
-#'   de Omega, la precisión entre canales. Por defecto, 4 e `I_3`. Ver *Condicional completa de
-#'   Omega*.
+#'   de Omega, la precisión entre canales. Por defecto, 4 e `I_3`. Ver la condicional de
+#'   Omega en el apéndice C del informe.
 #' @param a_lambda,b_lambda Forma y tasa de la Gamma de lambda, la suavidad espacial relativa a
-#'   Omega. Por defecto, 1 y 1e-4. Ver *Condicional completa de lambda*.
+#'   Omega. Por defecto, 1 y 1e-4. Ver la condicional de lambda en el apéndice C del informe.
 #'
 #'   Cada matriz puede darse como matriz 3 x 3 simétrica definida positiva o como un número
 #'   `s`, que equivale a `s I_3`.
@@ -340,7 +341,7 @@ print.hiper_rb <- function(x, ...) {
 #' @param K Solo Ising: barridos de Gibbs de la imagen auxiliar en el algoritmo de intercambio.
 #'   Por defecto, 300. El intercambio es aproximado para todo K finito; en el piloto del
 #'   proyecto K = 10, 30 y 100 no cumplieron el criterio declarado. El tiempo crece casi en
-#'   proporción a K. Ver *Condicional completa de beta* en `teoria.tex`.
+#'   proporción a K. Ver el informe, sección 5.3 y apéndice A.
 #' @param paralelo Si es `TRUE`, corre las cadenas a la vez (procesos bifurcados en Linux y macOS,
 #'   clúster PSOCK en Windows). Por defecto, `FALSE`. El resultado es idéntico en ambos casos,
 #'   pero cada proceso ocupa memoria. En macOS los procesos bifurcados (`fork`) pueden ser

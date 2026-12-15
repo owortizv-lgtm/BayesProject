@@ -1,7 +1,7 @@
 # Verificación independiente del MCMC del GMRF en grises (x integrado) ----------
 # Uso: Rscript 42_verificar_marginal_gmrf.R  (después de Rscript 30_ejecutar.R gmrf).
 # Solo usa y y las cadenas guardadas en output/gmrf_sig*.rds; NO lee la imagen original.
-# Marginal (teoria.tex, \section{Escala de grises: X ~ N(mu 1, Q^-1), y | x ~ N(x, sigma2 I)):
+# Marginal (informe, sección 6.1: X ~ N(mu 1, Q^-1), y | x ~ N(x, sigma2 I)):
 #   y | theta ~ N(mu 1, Q^-1 + sigma2 I). Con Qp = Q + I / sigma2 y r = y - mu 1:
 #   log p(y | theta) = 0.5 log|Q| - 0.5 log|Qp| - (P/2) log sigma2 - (P/2) log(2 pi)
 #                      - 0.5 [r'r / sigma2 - (r / sigma2)' Qp^-1 (r / sigma2)].

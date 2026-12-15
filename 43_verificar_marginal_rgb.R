@@ -6,7 +6,7 @@
 #      escenarios (p. ej. niveles=sig20 salida=output/rgb_marginal_sig20_n300k.rds).
 # Integrando X: y | theta ~ N(mu %x% 1_P, Q^{-1} + Sigma %x% I_P), apilando por canal
 # (vec de la matriz P x 3), de modo que Q = Omega %x% (I_P + lambda L) (permutación de la
-# Q de teoria.tex, que apila por píxel; el determinante y la forma cuadrática no cambian).
+# Q del informe (sección 7.1), que apila por píxel; el determinante y la forma cuadrática no cambian).
 # Solo usa Y (guardada en output/rgb_*.rds); nunca la imagen original.
 # Con N = Sigma^{-1} %x% I_P y Qp = Q + N (Woodbury):
 #   Cov^{-1} = N - N Qp^{-1} N,  log|Cov| = log|Qp| - log|Q| - log|N|,
@@ -33,7 +33,7 @@ log_marginal_rgb <- function(Y, g, Sigma, Omega, mu, lambda) {
      -1.5 * P * log(2 * pi) - 0.5 * (ld_Qp - ld_Q - ld_N) - 0.5 * quad
 }
 
-# log previa (hasta constantes; parametrización de teoria.tex) ----------
+# log previa (hasta constantes; parametrización del informe, sección 7.1) ----------
 log_previa_rgb <- function(Sigma, Omega, mu, lambda, h) {
      ldS <- as.numeric(determinant(Sigma)$modulus); ldO <- as.numeric(determinant(Omega)$modulus)
      -0.5 * (h$nu_e + 4) * ldS - 0.5 * sum(diag(h$S_e %*% solve(Sigma))) +

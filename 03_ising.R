@@ -1,5 +1,5 @@
 # Modelo de Ising: Gibbs (tablero de ajedrez) + exchange aproximado
-# Condicionales en teoria.tex, \section{Imagen binaria:
+# Condicionales en el informe, sección 5.1 y apéndice A (imagen binaria):
 #   X_i | . ~ Bernoulli(sigma(eta_i)), eta_i = 2 beta S_i + y_i log((1 - rho) / rho)
 #   rho | . ~ Beta(a_r + #{y != x}, b_r + #{y = x}) truncada en (0, 1/2)
 #   beta | . ∝ beta^(a_b - 1) exp(-b_b beta) exp(beta S(x)) / Z(beta)  (exchange)
@@ -8,7 +8,7 @@
 
 # Barrido de Gibbs por tablero de ajedrez
 # P(X_i = +1 | .) = 1 / (1 + exp(-(2 beta S_i + 2 h_i))), S_i = suma de los vecinos y
-# h_i = 0.5 y_i log((1 - rho) / rho): es sigma(eta_i) de teoria.tex. Con y = NULL, h = 0:
+# h_i = 0.5 y_i log((1 - rho) / rho): es sigma(eta_i) del informe (sección 5.1). Con y = NULL, h = 0:
 # Ising sin datos (imagen auxiliar del exchange).
 # Los píxeles de un mismo color no son vecinos, así que se actualizan todos a la vez.
 # Truco de velocidad: S_i es un entero entre -4 y 4 (impar en los bordes, donde hay 3

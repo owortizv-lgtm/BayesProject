@@ -11,9 +11,9 @@ Recupera una imagen a partir de una versión contaminada con ruido. El flujo es
 \code{\link[=evaluar]{evaluar()}}.
 }
 \details{
-Las secciones citadas como \code{teoria.tex} corresponden al documento del repositorio
-\url{https://github.com/owortizv-lgtm/BayesProject} donde se derivan las distribuciones
-condicionales completas.
+Las secciones y los apéndices citados corresponden al informe final del caso de estudio,
+en la carpeta \code{informe/} del repositorio \url{https://github.com/owortizv-lgtm/BayesProject},
+donde se derivan las distribuciones condicionales completas.
 }
 \references{
 Besag, J. (1974). Spatial interaction and the statistical analysis of lattice systems.

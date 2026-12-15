@@ -17,24 +17,25 @@ hiper_gmrf(
 }
 \arguments{
 \item{a_sigma, b_sigma}{Forma y escala de la Gamma Inversa de sigma2, la varianza del
-ruido. Por defecto, 1 y 0.01. Ver \emph{Condicional completa de sigma^2}.}
+ruido. Por defecto, 1 y 0.01. Ver la condicional de sigma^2 en el apéndice B del
+informe.}
 
 \item{m_mu, s2_mu}{Media y varianza de la Normal de mu, la intensidad de referencia. Por
-defecto, 0.5 y 1. Ver \emph{Condicional completa de mu}.}
+defecto, 0.5 y 1. Ver la condicional de mu en el apéndice B del informe.}
 
 \item{a_tau, b_tau}{Forma y tasa de la Gamma de tau, la concentración alrededor de mu. Por
-defecto, 1 y 0.1. Ver \emph{Condicional completa de tau}.}
+defecto, 1 y 0.1. Ver la condicional de tau en el apéndice B del informe.}
 
 \item{a_lambda, b_lambda}{Forma y tasa de la Gamma de lambda, la suavidad espacial. Por
-defecto, 1 y 0.01. Ver \emph{Condicional completa de lambda}.}
+defecto, 1 y 0.01. Ver la condicional de lambda en el apéndice B del informe.}
 }
 \value{
 Un objeto \code{hiper_rb} para el argumento \code{hiper} de \code{\link[=restaurar]{restaurar()}}.
 }
 \description{
 Previas \code{sigma2 ~ IG(a_sigma, b_sigma)}, \code{mu ~ N(m_mu, s2_mu)}, \code{tau ~ G(a_tau, b_tau)} y
-\code{lambda ~ G(a_lambda, b_lambda)} (\code{teoria.tex}, sección \emph{Escala de grises: modelo gaussiano
-espacial}). Los valores por defecto son los del proyecto.
+\code{lambda ~ G(a_lambda, b_lambda)} (informe, sección 6.1 y apéndice B). Los valores por
+defecto son los del proyecto.
 }
 \examples{
 hiper_gmrf(a_lambda = 2, b_lambda = 0.02)

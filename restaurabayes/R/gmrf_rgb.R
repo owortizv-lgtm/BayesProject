@@ -7,10 +7,10 @@
 #   - sin las definiciones de respaldo de definir_pix_monitor() y metricas_mcmc().
 
 # GMRF multivariado RGB: Gibbs (X_i, Sigma, mu, Omega) + MH(lambda) ----------
-# Condicionales en teoria.tex, \section{Imagen RGB (no se re-derivan aquí):
+# Condicionales en el informe, sección 7.1 y apéndice C (no se re-derivan aquí):
 #   X_i | . ~ N_3(mu_i*, Sigma_i*);  Sigma | . ~ IW_3;  mu | . ~ N_3;  Omega | . ~ W_3;
 #   lambda | . ∝ |I_P + lambda L|^(3/2) lambda^(a_l - 1) exp{-lambda [b_l + tr(Z L Z' Omega) / 2]}.
-# Parametrización (teoria.tex): W_3(nu, S) con E = nu S (stats::rWishart);
+# Parametrización (informe, sección 7.1): W_3(nu, S) con E = nu S (stats::rWishart);
 # IW_3(nu, S) con densidad ∝ |Sigma|^{-(nu+4)/2} exp{-tr(S Sigma^{-1})/2}, E = S / (nu - 4).
 # Representación: X, Y son matrices P x 3 (filas = píxeles en orden por columnas,
 # columnas R, G, B). Nunca se construye la matriz 3P x 3P dentro del MCMC; se usan
@@ -67,7 +67,7 @@ contaminar_rgb <- function(X0, sigma0, seed) {
 
 # definir_pix_monitor() está en gmrf_grises.R.
 
-# Wishart y Wishart Inversa (parametrización de teoria.tex) ----------
+# Wishart y Wishart Inversa (parametrización del informe, sección 7.1) ----------
 rwishart3  <- function(nu, S) stats::rWishart(n = 1, df = nu, Sigma = S)[, , 1]
 riwishart3 <- function(nu, S) solve(stats::rWishart(n = 1, df = nu, Sigma = solve(S))[, , 1])
 simetrizar <- function(S) (S + t(S)) / 2

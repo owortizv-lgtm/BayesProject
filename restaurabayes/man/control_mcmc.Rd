@@ -38,7 +38,7 @@ diagnósticos usan todas las iteraciones posteriores al calentamiento.}
 \item{K}{Solo Ising: barridos de Gibbs de la imagen auxiliar en el algoritmo de intercambio.
 Por defecto, 300. El intercambio es aproximado para todo K finito; en el piloto del
 proyecto K = 10, 30 y 100 no cumplieron el criterio declarado. El tiempo crece casi en
-proporción a K. Ver \emph{Condicional completa de beta} en \code{teoria.tex}.}
+proporción a K. Ver el informe, sección 5.3 y apéndice A.}
 
 \item{paralelo}{Si es \code{TRUE}, corre las cadenas a la vez (procesos bifurcados en Linux y macOS,
 clúster PSOCK en Windows). Por defecto, \code{FALSE}. El resultado es idéntico en ambos casos,

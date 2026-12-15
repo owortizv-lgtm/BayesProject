@@ -12,7 +12,7 @@ contaminar(img, nivel = 0.1, semilla)
 \item{nivel}{Nivel de ruido. En imágenes binarias es rho_0, la probabilidad de que un
 píxel cambie de estado, en (0, 1/2). En grises y RGB es sigma_0, la desviación estándar
 del ruido gaussiano (en RGB, independiente por canal). Por defecto, 0.10. El proyecto
-usó 0.05, 0.10 y 0.20. Ver el inicio de cada modelo en \code{teoria.tex}.}
+usó 0.05, 0.10 y 0.20. Ver el mecanismo de contaminación en el informe, sección 4.3.}
 
 \item{semilla}{Entero que fija el ruido. No tiene valor por defecto: hay que declararla
 de antemano y no probar varias. Conviene que no coincida con las semillas de las cadenas

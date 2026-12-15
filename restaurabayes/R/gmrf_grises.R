@@ -6,7 +6,7 @@
 #   - sin la definición de respaldo de metricas_mcmc(): está en ising.R.
 
 # GMRF en escala de grises: Gibbs (tablero de ajedrez) + MH(tau, lambda) ----------
-# Condicionales en teoria.tex:
+# Condicionales en el informe, sección 6.1 y apéndice B:
 #   X_i | . ~ N(m_i, v_i);  sigma2 | . ~ IG;  mu | . ~ N;
 #   tau, lambda | . ∝ |Q|^(1/2) x núcleo Gamma  (MH en escala log), Q = tau I + lambda L.
 
